@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${DEV_DB_PASSWORD}
       POSTGRES_DB: ${DEV_DB_NAME}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432" # host-only
     volumes:
       - postgres_dev_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
@@ -25,7 +25,7 @@ services:
     env_file:
       - ./backend/.env.dev
     ports:
-      - "5001:5000"
+      - "127.0.0.1:5001:5000"
     depends_on:
       postgres-dev:
         condition: service_healthy
@@ -37,7 +37,7 @@ services:
     env_file:
       - ./frontend/.env.dev
     ports:
-      - "5174:5173"
+      - "127.0.0.1:5174:5173"
     depends_on:
       - backend-dev
 

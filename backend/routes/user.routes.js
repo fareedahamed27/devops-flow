@@ -1,4 +1,5 @@
 const express = require('express');
+const { validateIdParam } = require('../middleware/validation.middleware');
 const { authenticateToken } = require('../middleware/auth.middleware');
 const { 
   getMyProfile, 
@@ -12,6 +13,9 @@ const {
 } = require('../controllers/user.controller');
 
 const router = express.Router();
+router.param('id', validateIdParam);
+router.param('requestId', validateIdParam);
+
 
 // GET /users/me
 router.get('/me', authenticateToken, getMyProfile);

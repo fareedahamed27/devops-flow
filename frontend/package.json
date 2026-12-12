@@ -14,13 +14,13 @@
     "setup": "npm install && cd backend && npm install"
   },
   "dependencies": {
+    "@headlessui/react": "^1.7.17",
+    "axios": "^1.6.0",
+    "framer-motion": "^10.16.0",
     "lucide-react": "^0.344.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.8.0",
-    "framer-motion": "^10.16.0",
-    "@headlessui/react": "^1.7.17",
-    "axios": "^1.6.0"
+    "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.9.1",

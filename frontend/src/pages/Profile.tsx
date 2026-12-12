@@ -20,7 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Card } from '../components/ui/Card';
-import axios from 'axios';
+import { api } from '../lib/api';
 
 interface PairRequest {
   id: number;
@@ -57,18 +57,13 @@ export const Profile: React.FC = () => {
 
   const fetchPairRequests = async () => {
     try {
-      const token = localStorage.getItem('relationsync_token');
       
       // Fetch incoming requests
-      const incomingResponse = await axios.get('/api/pair-requests/incoming', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const incomingResponse = await api.get('/api/users/pair-requests/incoming');
       setIncomingRequests(incomingResponse.data.data || []);
       
       // Fetch outgoing requests
-      const outgoingResponse = await axios.get('/api/pair-requests/outgoing', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const outgoingResponse = await api.get('/api/users/pair-requests/outgoing');
       setOutgoingRequests(outgoingResponse.data.data || []);
     } catch (err) {
       console.error('Failed to fetch pair requests:', err);
@@ -88,14 +83,11 @@ export const Profile: React.FC = () => {
     setSuccess(null);
 
     try {
-      const token = localStorage.getItem('relationsync_token');
-      const response = await axios.put(`/api/users/${user?.id}`, {
+      const response = await api.put(`/api/users/${user?.id}`, {
         name: formData.name,
         age: parseInt(String(formData.age)),
         gender: formData.gender,
         relationship_status: formData.relationship_status,
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
       });
 
       updateUser(response.data.data);
@@ -111,10 +103,7 @@ export const Profile: React.FC = () => {
   const handleDeleteAccount = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('relationsync_token');
-      await axios.delete(`/api/users/${user?.id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/api/users/${user?.id}`);
       
       logout();
     } catch (err: any) {
@@ -125,10 +114,7 @@ export const Profile: React.FC = () => {
 
   const handlePairRequest = async (requestId: number, action: 'accept' | 'reject') => {
     try {
-      const token = localStorage.getItem('relationsync_token');
-      await axios.post(`/api/pair-requests/${requestId}/${action}`, {}, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.post(`/api/users/pair-requests/${requestId}/${action}`, {});
       
       setSuccess(`Request ${action}ed successfully!`);
       fetchPairRequests();
@@ -139,10 +125,7 @@ export const Profile: React.FC = () => {
 
   const cancelOutgoingRequest = async (requestId: number) => {
     try {
-      const token = localStorage.getItem('relationsync_token');
-      await axios.delete(`/api/pair-requests/${requestId}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/api/users/pair-requests/${requestId}`);
       
       setSuccess('Request cancelled successfully!');
       fetchPairRequests();

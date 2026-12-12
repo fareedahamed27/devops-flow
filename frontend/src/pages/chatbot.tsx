@@ -5,7 +5,7 @@ import { Send, MessageSquare, ArrowLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import axios from 'axios';
+import { api } from '../lib/api';
 
 interface Message {
   id: string;
@@ -52,11 +52,9 @@ export const Chatbot: React.FC = () => {
     setIsLoading(true);
 
     try {
-      const token = localStorage.getItem('relationsync_token');
-      const response = await axios.post(
+      const response = await api.post(
         '/api/chatbot/message',
-        { message: input, userId: user?.id },
-        { headers: { Authorization: `Bearer ${token}` } }
+        { message: input, userId: user?.id }
       );
 
       const botMessage: Message = {

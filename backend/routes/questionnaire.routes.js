@@ -1,9 +1,11 @@
 const express = require('express');
-const { validateRequest, answerSchema } = require('../middleware/validation.middleware');
+const { validateIdParam, validateRequest, answerSchema } = require('../middleware/validation.middleware');
 const { authenticateToken } = require('../middleware/auth.middleware');
 const { startQuestionnaire, saveAnswer, completeQuestionnaire } = require('../controllers/questionnaire.controller');
 
 const router = express.Router();
+router.param('sessionId', validateIdParam);
+
 
 // POST /questionnaire/start
 router.post('/start', authenticateToken, startQuestionnaire);

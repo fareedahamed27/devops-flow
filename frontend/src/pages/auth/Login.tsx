@@ -11,7 +11,8 @@ export const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const { login, isLoading } = useAuth();
+  const { login } = useAuth();
+  const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -28,11 +29,13 @@ export const Login: React.FC = () => {
       return;
     }
 
-    const success = await login(email, password);
-    if (success) {
+    setIsLoading(true);
+    const result = await login(email, password);
+    setIsLoading(false);
+    if (result.success) {
       navigate('/dashboard');
     } else {
-      setErrors({ general: 'Invalid email or password' });
+      setErrors({ general: result.message || 'Invalid email or password' });
     }
   };
 

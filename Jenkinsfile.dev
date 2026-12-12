@@ -36,21 +36,22 @@
         stage('Build Dev Images') {
             steps {
                 sh '''
-                    echo "Cleaning old build cache..."
-                    docker builder prune -af || true
+                    # Keep the layer cache: unchanged npm installs are reused (much faster builds).
+                    # Prune only cache older than 3 days so the disk doesn't fill up.
+                    docker builder prune -f --filter until=72h || true
 
                     echo "Removing old dev images..."
                     docker rmi -f ${BACKEND_REPO}:dev-${GIT_COMMIT} || true
                     docker rmi -f ${FRONTEND_REPO}:dev-${GIT_COMMIT} || true
 
                     echo "Building backend..."
-                    docker build --pull --no-cache \
+                    docker build --pull \
                         -f backend/Dockerfile.dev \
                         -t ${BACKEND_REPO}:dev-${GIT_COMMIT} \
                         ./backend
 
                     echo "Building frontend..."
-                    docker build --pull --no-cache \
+                    docker build --pull \
                         -f frontend/Dockerfile.dev \
                         -t ${FRONTEND_REPO}:dev-${GIT_COMMIT} \
                         ./frontend

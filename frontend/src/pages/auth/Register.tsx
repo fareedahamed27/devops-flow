@@ -18,7 +18,8 @@ export const Register: React.FC = () => {
     relationshipStatus: '',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const { register, isLoading } = useAuth();
+  const { register } = useAuth();
+  const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -49,7 +50,8 @@ export const Register: React.FC = () => {
       return;
     }
 
-    const success = await register({
+    setIsLoading(true);
+    const result = await register({
       name: formData.name,
       email: formData.email,
       password: formData.password,
@@ -58,10 +60,11 @@ export const Register: React.FC = () => {
       relationshipStatus: formData.relationshipStatus as 'dating' | 'married' | 'separated',
     });
 
-    if (success) {
+    setIsLoading(false);
+    if (result.success) {
       navigate('/dashboard');
     } else {
-      setErrors({ general: 'Registration failed. Please try again.' });
+      setErrors({ general: result.message || 'Registration failed. Please try again.' });
     }
   };
 

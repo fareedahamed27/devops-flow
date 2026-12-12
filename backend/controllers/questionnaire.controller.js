@@ -44,49 +44,41 @@ const startQuestionnaire = async (req, res) => {
   }
 };
 
-// Save answer for a question
+// Save answer for a question (one round-trip: ownership check + option lookup + upsert)
 const saveAnswer = async (req, res) => {
   try {
     const { sessionId } = req.params;
-    const { question_id, answer_text, selected_option_id } = req.body;
+    const { question_id } = req.body;
+    const answer_text = req.body.answer_text ?? null;
 
-    // Verify session belongs to user
-    const sessionResult = await pool.query(
-      'SELECT id FROM user_questionnaire_sessions WHERE id = $1 AND user_id = $2 AND status = $3',
-      [sessionId, req.user.id, 'in_progress']
+    // For multiple-choice questions the option id is resolved here from the option text,
+    // never trusted from the client.
+    const result = await pool.query(
+      `WITH s AS (
+         SELECT id FROM user_questionnaire_sessions
+         WHERE id = $1 AND user_id = $2 AND status = 'in_progress'
+       ), q AS (
+         SELECT id, type FROM questions WHERE id = $3
+       ), opt AS (
+         SELECT o.id FROM question_options o, q
+         WHERE q.type = 'multiple-choice' AND o.question_id = q.id AND o.option_text = $4
+         LIMIT 1
+       )
+       INSERT INTO question_responses (session_id, question_id, answer_text, selected_option_id)
+       SELECT s.id, q.id, $4, (SELECT id FROM opt) FROM s, q
+       ON CONFLICT (session_id, question_id)
+       DO UPDATE SET answer_text = EXCLUDED.answer_text,
+                     selected_option_id = EXCLUDED.selected_option_id,
+                     created_at = CURRENT_TIMESTAMP
+       RETURNING id`,
+      [sessionId, req.user.id, question_id, answer_text]
     );
 
-    if (sessionResult.rows.length === 0) {
+    if (result.rows.length === 0) {
       return res.status(404).json({
         success: false,
         message: 'Session not found or already completed'
       });
-    }
-
-    // Check if answer already exists for this question in this session
-    const existingAnswer = await pool.query(
-      'SELECT id FROM question_responses WHERE session_id = $1 AND question_id = $2',
-      [sessionId, question_id]
-    );
-
-    let result;
-    if (existingAnswer.rows.length > 0) {
-      // Update existing answer
-      result = await pool.query(
-        `UPDATE question_responses 
-         SET answer_text = $1, selected_option_id = $2, created_at = CURRENT_TIMESTAMP
-         WHERE session_id = $3 AND question_id = $4
-         RETURNING id`,
-        [answer_text, selected_option_id, sessionId, question_id]
-      );
-    } else {
-      // Insert new answer
-      result = await pool.query(
-        `INSERT INTO question_responses (session_id, question_id, answer_text, selected_option_id)
-         VALUES ($1, $2, $3, $4)
-         RETURNING id`,
-        [sessionId, question_id, answer_text, selected_option_id]
-      );
     }
 
     res.json({

@@ -1,24 +1,15 @@
--- RelationSync Complete Database Setup
--- Run this file to create the entire database schema from scratch
--- This is designed for local PostgreSQL setup
+-- RelationSync initial schema.
+-- Runs automatically ONLY when the Postgres volume is empty (docker-entrypoint-initdb.d),
+-- against the database named by POSTGRES_DB. Schema changes after that go in database/migrations/.
 
--- Connect to the target database
-\c fareed
--- Drop existing tables if they exist (in correct order to avoid foreign key conflicts)
-DROP TABLE IF EXISTS user_pair_ids CASCADE;
-DROP TABLE IF EXISTS notifications CASCADE;
-DROP TABLE IF EXISTS sync_sessions CASCADE;
-DROP TABLE IF EXISTS repair_actions CASCADE;
-DROP TABLE IF EXISTS relationsync_reflections CASCADE;
-DROP TABLE IF EXISTS couples CASCADE;
-DROP TABLE IF EXISTS pair_requests CASCADE;
-DROP TABLE IF EXISTS ai_reports CASCADE;
-DROP TABLE IF EXISTS question_responses CASCADE;
-DROP TABLE IF EXISTS user_questionnaire_sessions CASCADE;
-DROP TABLE IF EXISTS question_options CASCADE;
-DROP TABLE IF EXISTS questions CASCADE;
-DROP TABLE IF EXISTS question_categories CASCADE;
-DROP TABLE IF EXISTS users CASCADE;
+-- Refuse to run against a database that already has data (this file used to DROP every table).
+DO $$
+BEGIN
+  IF to_regclass('public.users') IS NOT NULL THEN
+    RAISE EXCEPTION 'RelationSync schema already exists; refusing to re-initialise. Use database/migrations/ instead.';
+  END IF;
+END $$;
+
 
 -- 1. Users table
 CREATE TABLE users (
@@ -349,6 +340,17 @@ INSERT INTO question_options (question_id, option_text, option_value) VALUES
 ((SELECT id FROM questions WHERE question_text LIKE 'If your relationship continues exactly as it is now%'), 'Neutral - it''s okay', 'neutral_okay'),
 ((SELECT id FROM questions WHERE question_text LIKE 'If your relationship continues exactly as it is now%'), 'Disappointed and unfulfilled', 'disappointed_unfulfilled'),
 ((SELECT id FROM questions WHERE question_text LIKE 'If your relationship continues exactly as it is now%'), 'Trapped and miserable', 'trapped_miserable');
+
+-- Apply the same integrity/performance changes as migrations/001 for fresh installs
+CREATE UNIQUE INDEX uq_question_responses_session_question ON question_responses (session_id, question_id);
+CREATE UNIQUE INDEX uq_ai_reports_session ON ai_reports (session_id);
+CREATE UNIQUE INDEX uq_reflections_couple ON relationsync_reflections (couple_id);
+CREATE INDEX idx_users_email_lower ON users (LOWER(email));
+CREATE INDEX idx_sessions_user_status ON user_questionnaire_sessions (user_id, status);
+CREATE INDEX idx_ai_reports_user_created ON ai_reports (user_id, created_at DESC);
+CREATE INDEX idx_couples_partner_b ON couples (partner_b_id);
+CREATE INDEX idx_reflections_couple_created ON relationsync_reflections (couple_id, created_at DESC);
+CREATE INDEX idx_pair_requests_requester ON pair_requests (requester_id);
 
 -- Success message
 SELECT 'RelationSync database setup completed successfully!' as status;

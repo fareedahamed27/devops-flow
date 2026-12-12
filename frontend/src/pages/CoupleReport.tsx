@@ -20,7 +20,7 @@ import {
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { useAuth } from '../context/AuthContext';
-import axios from 'axios';
+import { api } from '../lib/api';
 
 interface CoupleReportData {
   compatibility_score: number;
@@ -56,12 +56,9 @@ export const CoupleReport: React.FC = () => {
 
   const checkCoupleEligibility = async () => {
     try {
-      const token = localStorage.getItem('relationsync_token');
       
       // Check pair status
-      const pairResponse = await axios.get('/api/pair/status', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const pairResponse = await api.get('/api/pair/status');
       
       const pairStatus = pairResponse.data.data;
       
@@ -73,9 +70,7 @@ export const CoupleReport: React.FC = () => {
 
       // Try to fetch existing couple report
       try {
-        const reportResponse = await axios.get('/api/ai/couple-report', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const reportResponse = await api.get('/api/ai/couple-report');
         setReport(reportResponse.data.data.analysis);
       } catch (reportError: any) {
         if (reportError.response?.status === 404) {
@@ -99,10 +94,7 @@ export const CoupleReport: React.FC = () => {
     setError(null);
     
     try {
-      const token = localStorage.getItem('relationsync_token');
-      const response = await axios.post('/api/ai/generate-couple-report', {}, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await api.post('/api/ai/generate-couple-report', {});
       
       setReport(response.data.data.analysis);
     } catch (err: any) {

@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import axios from 'axios';
+import { api } from '../lib/api';
 
 interface ReportData {
   emotional_summary: string;
@@ -57,10 +57,7 @@ export const Report: React.FC = () => {
 
   const fetchReport = async () => {
     try {
-      const token = localStorage.getItem('relationsync_token');
-      const response = await axios.get('/api/ai/report', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await api.get('/api/ai/report');
       setReport(response.data.data.analysis);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to load report');

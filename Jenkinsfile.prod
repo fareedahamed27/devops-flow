@@ -36,21 +36,22 @@ pipeline {
         stage('Build Prod Images') {
             steps {
                 sh '''
-                    echo "Cleaning old build cache..."
-                    docker builder prune -af || true
+                    # Keep the layer cache: unchanged npm installs are reused (much faster builds).
+                    # Prune only cache older than 3 days so the disk doesn't fill up.
+                    docker builder prune -f --filter until=72h || true
 
                     echo "Removing old prod images..."
                     docker rmi -f ${BACKEND_REPO}:prod-${GIT_COMMIT} || true
                     docker rmi -f ${FRONTEND_REPO}:prod-${GIT_COMMIT} || true
 
                     echo "Building backend..."
-                    docker build --pull --no-cache \
+                    docker build --pull \
                         -f backend/Dockerfile.prod \
                         -t ${BACKEND_REPO}:prod-${GIT_COMMIT} \
                         ./backend
 
                     echo "Building frontend..."
-                    docker build --pull --no-cache \
+                    docker build --pull \
                         -f frontend/Dockerfile.prod \
                         -t ${FRONTEND_REPO}:prod-${GIT_COMMIT} \
                         ./frontend
@@ -62,19 +63,29 @@ pipeline {
 
         stage('Trivy Scan') {
             steps {
+                // HIGH findings are reported; any fixable CRITICAL finding blocks the release.
                 sh """
                     trivy image --ignore-unfixed --severity HIGH,CRITICAL --exit-code 0 ${BACKEND_REPO}:prod-${GIT_COMMIT}
+                    trivy image --ignore-unfixed --severity CRITICAL --exit-code 1 ${BACKEND_REPO}:prod-${GIT_COMMIT}
                 """
                 sh """
                     trivy image --ignore-unfixed --severity HIGH,CRITICAL --exit-code 0 ${FRONTEND_REPO}:prod-${GIT_COMMIT}
+                    trivy image --ignore-unfixed --severity CRITICAL --exit-code 1 ${FRONTEND_REPO}:prod-${GIT_COMMIT}
                 """
                 slackSend(channel: "${SLACK_CHANNEL}", color: "#439FE0",
-                    message: "🔍 *Trivy scan passed* — no HIGH/CRITICAL CVEs found in prod images")
+                    message: "🔍 *Trivy scan passed* — no fixable CRITICAL CVEs in prod images (HIGH findings, if any, are in the console log)")
             }
         }
 
-        
-
+        stage('Approve Prod Release') {
+            steps {
+                slackSend(channel: "${SLACK_CHANNEL}", color: "warning",
+                    message: "⏸️ *Prod release waiting for approval* — commit `${GIT_COMMIT}`\n<${env.BUILD_URL}input|Approve or reject in Jenkins> (expires in 30 min)")
+                timeout(time: 30, unit: 'MINUTES') {
+                    input message: "Deploy commit ${GIT_COMMIT} to production?", ok: 'Deploy'
+                }
+            }
+        }
 
         stage('Push to ECR') {
             steps {

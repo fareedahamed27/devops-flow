@@ -1,7 +1,10 @@
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const pool = require('../db');
 const emailService = require('../services/emailService');
+
+const SALT_ROUNDS = 12;
 
 // Generate JWT token
 const generateToken = (userId) => {
@@ -10,29 +13,68 @@ const generateToken = (userId) => {
   });
 };
 
+// Status flags shown on the dashboard, in one round-trip
+const getUserFlags = async (userId) => {
+  const { rows } = await pool.query(
+    `SELECT
+       EXISTS (SELECT 1 FROM user_questionnaire_sessions WHERE user_id = $1 AND status = 'completed') AS questionnaire_taken,
+       EXISTS (SELECT 1 FROM ai_reports WHERE user_id = $1) AS report_generated`,
+    [userId]
+  );
+  return {
+    questionnaireTaken: rows[0].questionnaire_taken,
+    reportGenerated: rows[0].report_generated
+  };
+};
+
+// Turn an email prefix into a valid, unused username ("john.doe@x.com" -> "johndoe", then "johndoe48213")
+const generateUsername = async (email) => {
+  const base = (email.split('@')[0].replace(/[^a-zA-Z0-9]/g, '').toLowerCase() || 'user')
+    .padEnd(3, '0')
+    .slice(0, 40);
+  for (let i = 0; i < 5; i++) {
+    const candidate = i === 0 ? base : `${base}${crypto.randomInt(1000, 1000000)}`;
+    const { rows } = await pool.query('SELECT 1 FROM users WHERE username = $1', [candidate]);
+    if (rows.length === 0) return candidate;
+  }
+  return `${base}${crypto.randomUUID().replace(/-/g, '').slice(0, 8)}`;
+};
+
+const toUserDto = (user, flags) => ({
+  id: user.id,
+  username: user.username,
+  email: user.email,
+  name: user.name,
+  age: user.age,
+  gender: user.gender,
+  relationshipStatus: user.relationship_status,
+  ...flags
+});
+
 // Register new user
 const register = async (req, res) => {
   try {
-    const { username, email, password, name, age, gender, relationship_status, phone } = req.body;
+    const { password, name, age, gender, relationship_status, phone } = req.body;
+    const email = req.body.email.trim().toLowerCase();
+    const requestedUsername = req.body.username || null;
 
-    // Check if user already exists
+    // Email must be unique; an explicitly chosen username must be unique too
     const existingUser = await pool.query(
-      'SELECT id FROM users WHERE username = $1 OR email = $2',
-      [username, email]
+      'SELECT email, username FROM users WHERE LOWER(email) = $1 OR ($2::text IS NOT NULL AND username = $2)',
+      [email, requestedUsername]
     );
 
     if (existingUser.rows.length > 0) {
+      const emailTaken = existingUser.rows.some((u) => (u.email || '').toLowerCase() === email);
       return res.status(400).json({
         success: false,
-        message: 'Username or email already exists'
+        message: emailTaken ? 'An account with this email already exists' : 'Username is already taken'
       });
     }
 
-    // Hash password
-    const saltRounds = 12;
-    const password_hash = await bcrypt.hash(password, saltRounds);
+    const username = requestedUsername || await generateUsername(email);
+    const password_hash = await bcrypt.hash(password, SALT_ROUNDS);
 
-    // Create user
     const result = await pool.query(
       `INSERT INTO users (username, email, password_hash, name, age, gender, relationship_status, phone)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -43,33 +85,22 @@ const register = async (req, res) => {
     const user = result.rows[0];
     const token = generateToken(user.id);
 
-    // Send welcome email
-    try {
-      await emailService.sendWelcomeEmail(email, name);
-    } catch (emailError) {
-      console.error('Failed to send welcome email:', emailError);
-      // Don't fail registration if email fails
-    }
+    // Send welcome email in the background — never make the user wait on SMTP
+    emailService.sendWelcomeEmail(email, name)
+      .catch((emailError) => console.error('Failed to send welcome email:', emailError.message));
 
     res.status(201).json({
       success: true,
       message: 'User registered successfully',
       data: {
-        user: {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          name: user.name,
-          age: user.age,
-          gender: user.gender,
-          relationshipStatus: user.relationship_status,
-          questionnaireTaken: false,
-          reportGenerated: false
-        },
+        user: toUserDto(user, { questionnaireTaken: false, reportGenerated: false }),
         token
       }
     });
   } catch (error) {
+    if (error.code === '23505') {
+      return res.status(400).json({ success: false, message: 'An account with this email already exists' });
+    }
     console.error('Register error:', error);
     res.status(500).json({
       success: false,
@@ -81,25 +112,18 @@ const register = async (req, res) => {
 // Login user
 const login = async (req, res) => {
   try {
-    const { identifier, password } = req.body;
+    const identifier = req.body.identifier.trim();
+    const { password } = req.body;
 
-    // Find user by email or username
+    // Find user by email (case-insensitive) or username
     const result = await pool.query(
-      'SELECT * FROM users WHERE email = $1 OR username = $1',
+      'SELECT * FROM users WHERE LOWER(email) = LOWER($1) OR username = $1 LIMIT 1',
       [identifier]
     );
 
-    if (result.rows.length === 0) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid credentials'
-      });
-    }
-
     const user = result.rows[0];
+    const isValidPassword = user ? await bcrypt.compare(password, user.password_hash) : false;
 
-    // Verify password
-    const isValidPassword = await bcrypt.compare(password, user.password_hash);
     if (!isValidPassword) {
       return res.status(401).json({
         success: false,
@@ -107,38 +131,14 @@ const login = async (req, res) => {
       });
     }
 
-    // Check questionnaire and report status
-    const sessionResult = await pool.query(
-      'SELECT id, status FROM user_questionnaire_sessions WHERE user_id = $1  LIMIT 1',
-      [user.id]
-    );
-
-    const questionnaireTaken = sessionResult.rows.length > 0 && sessionResult.rows[0].status === 'completed';
-
-    const reportResult = await pool.query(
-      'SELECT id FROM ai_reports WHERE user_id = $1 LIMIT 1',
-      [user.id]
-    );
-
-    const reportGenerated = reportResult.rows.length > 0;
-
+    const flags = await getUserFlags(user.id);
     const token = generateToken(user.id);
 
     res.json({
       success: true,
       message: 'Login successful',
       data: {
-        user: {
-          id: user.id,
-          username: user.username,
-          email: user.email,
-          name: user.name,
-          age: user.age,
-          gender: user.gender,
-          relationshipStatus: user.relationship_status,
-          questionnaireTaken,
-          reportGenerated
-        },
+        user: toUserDto(user, flags),
         token
       }
     });
@@ -161,30 +161,14 @@ const getMe = async (req, res) => {
     );
 
     const user = result.rows[0];
-
-    // Check if user has completed questionnaire
-    const sessionResult = await pool.query(
-      'SELECT id, status FROM user_questionnaire_sessions WHERE user_id = $1  LIMIT 1',
-      [req.user.id]
-    );
-
-    const questionnaireTaken = sessionResult.rows.length > 0 && sessionResult.rows[0].status === 'completed';
-
-    // Check if AI report exists
-    const reportResult = await pool.query(
-      'SELECT id FROM ai_reports WHERE user_id = $1 LIMIT 1',
-      [req.user.id]
-    );
-
-    const reportGenerated = reportResult.rows.length > 0;
+    const flags = await getUserFlags(req.user.id);
 
     res.json({
       success: true,
       data: {
         ...user,
         relationshipStatus: user.relationship_status,
-        questionnaireTaken,
-        reportGenerated
+        ...flags
       }
     });
   } catch (error) {

@@ -28,9 +28,16 @@ const getUserById = async (req, res) => {
   try {
     const { id } = req.params;
 
+    // Only yourself or your connected partner — profiles are private
     const result = await pool.query(
-      'SELECT id, username, name, age, gender, relationship_status, created_at FROM users WHERE id = $1',
-      [id]
+      `SELECT u.id, u.username, u.name, u.age, u.gender, u.relationship_status, u.created_at
+       FROM users u
+       WHERE u.id = $1
+         AND (u.id = $2 OR EXISTS (
+           SELECT 1 FROM couples c
+           WHERE (c.partner_a_id = $1 AND c.partner_b_id = $2)
+              OR (c.partner_a_id = $2 AND c.partner_b_id = $1)))`,
+      [id, req.user.id]
     );
 
     if (result.rows.length === 0) {

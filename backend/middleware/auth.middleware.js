@@ -31,8 +31,10 @@ const authenticateToken = async (req, res, next) => {
     req.user = userResult.rows[0];
     next();
   } catch (error) {
-    console.error('Auth middleware error:', error);
-    return res.status(403).json({ 
+    if (error.name !== 'JsonWebTokenError' && error.name !== 'TokenExpiredError') {
+      console.error('Auth middleware error:', error);
+    }
+    return res.status(401).json({ 
       success: false, 
       message: 'Invalid or expired token' 
     });
