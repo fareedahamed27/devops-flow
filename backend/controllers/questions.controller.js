@@ -1,7 +1,13 @@
 const pool = require('../db');
+const bank = require('../questionnaire/v2');
 
-// Get all questions grouped by category
+// GET /api/questions          -> current check-in (v2): sections + typed questions
+// GET /api/questions?version=v1 -> legacy questions grouped by category
 const getQuestions = async (req, res) => {
+  if (req.query.version !== 'v1') {
+    res.set('Cache-Control', 'private, max-age=300');
+    return res.json({ success: true, data: bank.publicQuestionnaire() });
+  }
   try {
     const result = await pool.query(`
       SELECT 

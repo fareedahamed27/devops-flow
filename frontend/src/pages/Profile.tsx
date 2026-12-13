@@ -21,6 +21,8 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Card } from '../components/ui/Card';
 import { api } from '../lib/api';
+import { ChipGroup } from '../components/ui/ChipGroup';
+import { GENDERS, LIVING_ARRANGEMENTS, RELATIONSHIP_LENGTHS, RELATIONSHIP_STAGES, labelFor } from '../lib/profileOptions';
 
 interface PairRequest {
   id: number;
@@ -49,7 +51,10 @@ export const Profile: React.FC = () => {
     age: user?.age || '',
     gender: user?.gender || '',
     relationship_status: user?.relationshipStatus || '',
+    relationship_length: user?.relationshipLength || '',
+    living_arrangement: user?.livingArrangement || '',
   });
+  const setField = (name: string, value: string) => setFormData((prev) => ({ ...prev, [name]: value }));
 
   useEffect(() => {
     fetchPairRequests();
@@ -88,6 +93,8 @@ export const Profile: React.FC = () => {
         age: parseInt(String(formData.age)),
         gender: formData.gender,
         relationship_status: formData.relationship_status,
+        relationship_length: formData.relationship_length || null,
+        living_arrangement: formData.living_arrangement || null,
       });
 
       updateUser(response.data.data);
@@ -220,6 +227,8 @@ export const Profile: React.FC = () => {
                           age: user.age || '',
                           gender: user.gender || '',
                           relationship_status: user.relationshipStatus || '',
+                          relationship_length: user.relationshipLength || '',
+                          living_arrangement: user.livingArrangement || '',
                         });
                       }}
                     >
@@ -257,40 +266,12 @@ export const Profile: React.FC = () => {
                         onChange={handleInputChange}
                       />
 
-                      <div className="space-y-1">
-                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                          Gender
-                        </label>
-                        <select
-                          name="gender"
-                          value={formData.gender}
-                          onChange={handleInputChange}
-                          className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
-                        >
-                          <option value="">Select</option>
-                          <option value="male">Male</option>
-                          <option value="female">Female</option>
-                          <option value="other">Other</option>
-                        </select>
-                      </div>
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                        Relationship Status
-                      </label>
-                      <select
-                        name="relationship_status"
-                        value={formData.relationship_status}
-                        onChange={handleInputChange}
-                        className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500"
-                      >
-                        <option value="">Select</option>
-                        <option value="dating">Dating</option>
-                        <option value="married">Married</option>
-                        <option value="separated">Separated</option>
-                      </select>
-                    </div>
+                    <ChipGroup label="Gender" options={GENDERS} value={formData.gender} onChange={(v) => setField('gender', v)} />
+                    <ChipGroup label="Relationship stage" options={RELATIONSHIP_STAGES} value={formData.relationship_status} onChange={(v) => setField('relationship_status', v)} columns={2} />
+                    <ChipGroup label="Together for" options={RELATIONSHIP_LENGTHS} value={formData.relationship_length} onChange={(v) => setField('relationship_length', v)} optional />
+                    <ChipGroup label="Living situation" options={LIVING_ARRANGEMENTS} value={formData.living_arrangement} onChange={(v) => setField('living_arrangement', v)} optional />
                   </>
                 ) : (
                   <>
@@ -322,15 +303,19 @@ export const Profile: React.FC = () => {
                       <Users className="w-5 h-5 text-gray-400" />
                       <div>
                         <p className="text-sm text-gray-500 dark:text-gray-400">Gender</p>
-                        <p className="font-medium text-gray-900 dark:text-white capitalize">{user.gender}</p>
+                        <p className="font-medium text-gray-900 dark:text-white">{labelFor(GENDERS, user.gender)}</p>
                       </div>
                     </div>
 
                     <div className="flex items-center space-x-3">
                       <Heart className="w-5 h-5 text-gray-400" />
                       <div>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">Relationship Status</p>
-                        <p className="font-medium text-gray-900 dark:text-white capitalize">{user.relationshipStatus}</p>
+                        <p className="text-sm text-gray-500 dark:text-gray-400">Relationship</p>
+                        <p className="font-medium text-gray-900 dark:text-white">
+                          {[labelFor(RELATIONSHIP_STAGES, user.relationshipStatus),
+                            user.relationshipLength && labelFor(RELATIONSHIP_LENGTHS, user.relationshipLength),
+                            user.livingArrangement && labelFor(LIVING_ARRANGEMENTS, user.livingArrangement)].filter(Boolean).join(' · ')}
+                        </p>
                       </div>
                     </div>
                   </>

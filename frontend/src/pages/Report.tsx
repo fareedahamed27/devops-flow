@@ -1,509 +1,233 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { 
-  Brain, 
-  Heart, 
-  TrendingUp, 
-  AlertTriangle, 
-  CheckCircle, 
-  ArrowRight,
-  Download,
-  Share2,
-  Shield,
-  Users,
-  MessageCircle,
-  Target,
-  Eye,
-  AlertCircle,
-  Home,
-  Lightbulb,
-  BookOpen
-} from 'lucide-react';
+import { AlertCircle, ArrowRight, Copy, Heart, MessageCircle, RotateCcw, Sparkles, Target, ThumbsUp, Users } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
-import { api } from '../lib/api';
+import { api, getErrorMessage } from '../lib/api';
+import type { CheckinReport } from '../types';
+import { LegacyReport } from './LegacyReport';
+import { BandChip, BAND_STYLES, Disclaimer, ExerciseCard, ResearchNote, SafetyPanel, ScoreBar, ScoreRing } from '../components/report/ReportParts';
 
-interface ReportData {
-  emotional_summary: string;
-  emotional_tags: string[];
-  communication_score: number;
-  emotional_burden_score: number;
-  trust_score: number;
-  intimacy_score: number;
-  conflict_resolution_score: number;
-  future_alignment_score: number;
-  family_influence_score: number;
-  cultural_adaptation_score: number;
-  love_language_estimate: string;
-  pain_points: string[];
-  strengths: string[];
-  recommendations: string[];
-  red_flags: string[];
-  deep_insights: string[];
-  cultural_insights: string[];
-  counselor_notes: string[];
-}
+const fade = (i = 0) => ({ initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { delay: 0.05 * i } });
 
-export const Report: React.FC = () => {
-  const [report, setReport] = useState<ReportData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const AttachmentMap: React.FC<{ anxiety: number; avoidance: number }> = ({ anxiety, avoidance }) => (
+  <div className="relative w-full max-w-[220px] aspect-square rounded-xl border border-gray-200 dark:border-gray-700 overflow-hidden text-[10px] text-gray-500 dark:text-gray-400" role="img" aria-label={`Attachment map: anxiety ${anxiety}, avoidance ${avoidance}`}>
+    <div className="absolute inset-0 grid grid-cols-2 grid-rows-2">
+      <div className="border-r border-b border-dashed border-gray-200 dark:border-gray-700 p-1.5">Anxious</div>
+      <div className="border-b border-dashed border-gray-200 dark:border-gray-700 p-1.5 text-right">Anxious + avoidant</div>
+      <div className="border-r border-dashed border-gray-200 dark:border-gray-700 p-1.5 flex items-end bg-emerald-50/60 dark:bg-emerald-900/10">Secure</div>
+      <div className="p-1.5 flex items-end justify-end">Avoidant</div>
+    </div>
+    <div
+      className="absolute w-4 h-4 -ml-2 -mt-2 rounded-full bg-purple-600 ring-4 ring-purple-300/50"
+      style={{ left: `${avoidance}%`, top: `${100 - anxiety}%` }}
+    />
+  </div>
+);
+
+const V2Report: React.FC<{ report: CheckinReport; createdAt: string }> = ({ report, createdAt }) => {
   const navigate = useNavigate();
+  const [copied, setCopied] = useState<string | null>(null);
+  const dims = [...report.dimensions].sort((a, b) => b.score - a.score);
+  const byKey = new Map(report.dimensions.map((d) => [d.key, d]));
 
-  useEffect(() => {
-    fetchReport();
-  }, []);
-
-  const fetchReport = async () => {
-    try {
-      const response = await api.get('/api/ai/report');
-      setReport(response.data.data.analysis);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to load report');
-    } finally {
-      setLoading(false);
-    }
+  const copy = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); setCopied(text); setTimeout(() => setCopied(null), 1500); } catch { /* ignore */ }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-600 dark:text-gray-300">Generating your personalized relationship insights...</p>
+  return (
+    <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12 space-y-6">
+      {/* Header */}
+      <motion.div {...fade()} className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2">
+        <div>
+          <p className="text-sm font-semibold text-purple-600 dark:text-purple-400">Your relationship check-in</p>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">Here's where things stand</h1>
         </div>
-      </div>
+        <p className="text-sm text-gray-500 dark:text-gray-400">{new Date(createdAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</p>
+      </motion.div>
+
+      {report.safety && <motion.div {...fade(1)}><SafetyPanel safety={report.safety} /></motion.div>}
+
+      {/* Overview */}
+      <motion.div {...fade(1)}>
+        <Card className="p-6 sm:p-8">
+          <div className="flex flex-col md:flex-row gap-6 md:items-center">
+            {report.overall && (
+              <div className="flex flex-col items-center gap-2 md:pr-6 md:border-r border-gray-200 dark:border-gray-700">
+                <ScoreRing score={report.overall.score} band={report.overall.band} label="Relationship health" />
+                <BandChip band={report.overall.band} label={report.overall.bandLabel} />
+              </div>
+            )}
+            <div className="flex-1">
+              <p className="text-gray-800 dark:text-gray-200 leading-relaxed">{report.narrative.summary}</p>
+              {report.narrative.strengths_note && (
+                <p className="mt-3 flex gap-2 text-emerald-700 dark:text-emerald-300 text-sm">
+                  <ThumbsUp className="w-4 h-4 flex-none mt-0.5" />{report.narrative.strengths_note}
+                </p>
+              )}
+              {report.ai && (
+                <p className="mt-4 flex items-center gap-1.5 text-xs text-gray-400"><Sparkles className="w-3.5 h-3.5" /> Personalised with AI, grounded in your scores</p>
+              )}
+            </div>
+          </div>
+        </Card>
+      </motion.div>
+
+      {/* Focus areas */}
+      {report.narrative.focus.length > 0 && (
+        <motion.section {...fade(2)}>
+          <h2 className="flex items-center gap-2 text-xl font-bold text-gray-900 dark:text-white mb-3"><Target className="w-5 h-5 text-purple-600" /> Where to focus</h2>
+          <div className="space-y-4">
+            {report.narrative.focus.map((f, i) => {
+              const d = byKey.get(f.dimension);
+              return (
+                <Card key={f.dimension} className="p-6">
+                  <div className="flex items-start justify-between gap-3 mb-3">
+                    <div>
+                      <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">Focus {i + 1}</p>
+                      <h3 className="text-lg font-semibold text-gray-900 dark:text-white">{f.label}</h3>
+                    </div>
+                    {d && <div className="text-right"><span className={`text-2xl font-bold ${BAND_STYLES[d.band].text}`}>{d.score}</span><span className="text-sm text-gray-400">/100</span></div>}
+                  </div>
+                  <p className="text-gray-700 dark:text-gray-300 mb-3">{f.personal_note || f.why}</p>
+                  {f.this_week && (
+                    <p className="rounded-lg bg-gray-50 dark:bg-gray-800 px-4 py-3 text-sm text-gray-800 dark:text-gray-200 mb-3">
+                      <strong>This week:</strong> {f.this_week}
+                    </p>
+                  )}
+                  <ul className="space-y-1.5 mb-4">
+                    {f.tips.map((t) => <li key={t} className="flex gap-2 text-sm text-gray-700 dark:text-gray-300"><span className="text-purple-500">•</span>{t}</li>)}
+                  </ul>
+                  <ExerciseCard exercise={f.exercise} />
+                  {d && <ResearchNote text={d.research} />}
+                </Card>
+              );
+            })}
+          </div>
+        </motion.section>
+      )}
+
+      {/* All areas */}
+      <motion.section {...fade(3)}>
+        <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-3">All areas</h2>
+        <Card className="p-2 sm:p-4">
+          <ul className="divide-y divide-gray-100 dark:divide-gray-800">
+            {dims.map((d) => (
+              <li key={d.key}>
+                <details className="group px-3 py-3">
+                  <summary className="flex items-center gap-3 cursor-pointer list-none">
+                    <span className="w-40 sm:w-52 flex-none font-medium text-gray-800 dark:text-gray-200 text-sm">{d.label}</span>
+                    <ScoreBar score={d.score} band={d.band} className="flex-1" />
+                    <span className={`w-9 text-right font-semibold text-sm ${BAND_STYLES[d.band].text}`}>{d.score}</span>
+                  </summary>
+                  {d.insight && (
+                    <div className="mt-3 pl-0 sm:pl-[13.75rem] text-sm text-gray-600 dark:text-gray-400 space-y-2">
+                      <p>{d.insight.summary}</p>
+                      <ul className="space-y-1">{d.insight.tips.map((t) => <li key={t}>• {t}</li>)}</ul>
+                      <ResearchNote text={d.research} />
+                    </div>
+                  )}
+                </details>
+              </li>
+            ))}
+          </ul>
+          <p className="px-3 pt-2 pb-1 text-xs text-gray-400">Tap an area for what it means and what to try.</p>
+        </Card>
+      </motion.section>
+
+      {/* Attachment */}
+      {report.attachment && (
+        <motion.section {...fade(4)}>
+          <Card className="p-6">
+            <h2 className="flex items-center gap-2 text-xl font-bold text-gray-900 dark:text-white mb-1"><Heart className="w-5 h-5 text-pink-500" /> How you tend to love</h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">Private to you, never shown to your partner.</p>
+            <div className="flex flex-col sm:flex-row gap-6">
+              <AttachmentMap anxiety={report.attachment.anxiety} avoidance={report.attachment.avoidance} />
+              <div className="flex-1">
+                <p className="font-semibold text-gray-900 dark:text-white mb-1">{report.attachment.label}</p>
+                <p className="text-gray-700 dark:text-gray-300 text-sm mb-3">{report.attachment.summary}</p>
+                <ul className="space-y-1.5">{report.attachment.tips.map((t) => <li key={t} className="text-sm text-gray-700 dark:text-gray-300">• {t}</li>)}</ul>
+                <ResearchNote text={report.attachment.research} />
+              </div>
+            </div>
+          </Card>
+        </motion.section>
+      )}
+
+      {/* Conversation starters */}
+      {report.narrative.conversation_starters.length > 0 && (
+        <motion.section {...fade(5)}>
+          <Card className="p-6">
+            <h2 className="flex items-center gap-2 text-xl font-bold text-gray-900 dark:text-white mb-3"><MessageCircle className="w-5 h-5 text-teal-500" /> Questions to ask your partner</h2>
+            <div className="space-y-2">
+              {report.narrative.conversation_starters.map((s) => (
+                <button key={s} onClick={() => void copy(s)} className="w-full flex items-center justify-between gap-3 text-left rounded-xl border border-gray-200 dark:border-gray-700 px-4 py-3 hover:border-teal-400 group">
+                  <span className="text-gray-800 dark:text-gray-200">"{s}"</span>
+                  <span className="flex-none text-xs text-gray-400 group-hover:text-teal-600 flex items-center gap-1"><Copy className="w-3.5 h-3.5" />{copied === s ? 'Copied' : 'Copy'}</span>
+                </button>
+              ))}
+            </div>
+            {report.narrative.encouragement && <p className="mt-4 text-gray-600 dark:text-gray-400 italic">{report.narrative.encouragement}</p>}
+          </Card>
+        </motion.section>
+      )}
+
+      {/* Next steps */}
+      <motion.div {...fade(6)} className="grid sm:grid-cols-3 gap-3">
+        <Button icon={MessageCircle} onClick={() => navigate('/chatbot')}>Talk it through with the coach</Button>
+        <Button variant="secondary" icon={Users} onClick={() => navigate('/pair')}>Compare with your partner</Button>
+        <Button variant="outline" icon={RotateCcw} onClick={() => navigate('/questionnaire?retake=1')}>Retake check-in</Button>
+      </motion.div>
+
+      <Disclaimer />
+    </div>
+  );
+};
+
+export const Report: React.FC = () => {
+  const navigate = useNavigate();
+  const [state, setState] = useState<{ loading: boolean; error?: string; report?: CheckinReport | null; createdAt?: string; legacy?: boolean }>({ loading: true });
+
+  useEffect(() => {
+    api.get('/api/ai/report')
+      .then((res) => {
+        const a = res.data.data.analysis;
+        if (a?.version === 'v2') setState({ loading: false, report: a, createdAt: res.data.data.createdAt });
+        else setState({ loading: false, legacy: true });
+      })
+      .catch((err) => setState({ loading: false, error: getErrorMessage(err, 'No report yet') }));
+  }, []);
+
+  if (state.loading) {
+    return <div className="min-h-[60vh] flex items-center justify-center"><div className="w-12 h-12 border-4 border-purple-600 border-t-transparent rounded-full animate-spin" /></div>;
+  }
+  if (state.legacy) {
+    return (
+      <>
+        <div className="max-w-4xl mx-auto px-4 pt-6">
+          <div className="rounded-xl bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+            <p className="text-sm text-purple-900 dark:text-purple-200">This report is from the old questionnaire. The new check-in is shorter, research-based and fits every kind of relationship.</p>
+            <Button size="sm" onClick={() => navigate('/questionnaire?retake=1')}>Take the new check-in</Button>
+          </div>
+        </div>
+        <LegacyReport />
+      </>
     );
   }
-
-  if (error) {
+  if (state.error || !state.report) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <Card className="p-8 text-center max-w-md">
-          <AlertCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">Report Not Available</h2>
-          <p className="text-gray-600 dark:text-gray-300 mb-6">{error}</p>
-          <Button onClick={() => navigate('/questionnaire')}>
-            Take Questionnaire
-          </Button>
+      <div className="max-w-md mx-auto px-4 py-16">
+        <Card className="p-8 text-center">
+          <AlertCircle className="w-12 h-12 text-purple-500 mx-auto mb-4" />
+          <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">No report yet</h2>
+          <p className="text-gray-600 dark:text-gray-300 mb-6">Take the 8-minute check-in to get your personal relationship report.</p>
+          <Button icon={ArrowRight} onClick={() => navigate('/questionnaire')}>Start the check-in</Button>
         </Card>
       </div>
     );
   }
-
-  if (!report) return null;
-
-  const categoryScores = [
-    { name: 'Communication', score: report.communication_score, color: 'purple', icon: MessageCircle },
-    { name: 'Trust & Security', score: report.trust_score, color: 'green', icon: Shield },
-    { name: 'Emotional Intimacy', score: report.intimacy_score, color: 'pink', icon: Heart },
-    { name: 'Conflict Resolution', score: report.conflict_resolution_score, color: 'orange', icon: Target },
-    { name: 'Future Alignment', score: report.future_alignment_score, color: 'blue', icon: TrendingUp },
-    { name: 'Family Influence', score: report.family_influence_score, color: 'indigo', icon: Home },
-    { name: 'Cultural Adaptation', score: report.cultural_adaptation_score, color: 'teal', icon: Users },
-  ];
-
-  const getScoreColor = (score: number) => {
-    if (score >= 7) return 'text-green-600 dark:text-green-400';
-    if (score >= 5) return 'text-yellow-600 dark:text-yellow-400';
-    return 'text-red-600 dark:text-red-400';
-  };
-
-  const getScoreLabel = (score: number) => {
-    if (score >= 8) return 'Excellent';
-    if (score >= 7) return 'Good';
-    if (score >= 5) return 'Needs Work';
-    if (score >= 3) return 'Concerning';
-    return 'Critical';
-  };
-
-  const overallScore = (report.communication_score + report.trust_score + report.intimacy_score + 
-                       report.conflict_resolution_score + report.future_alignment_score) / 5;
-
-  return (
-    <div className="min-h-screen p-2 sm:p-4 lg:p-6">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-6 lg:mb-8"
-        >
-          <div className="inline-flex items-center justify-center w-12 h-12 lg:w-16 lg:h-16 bg-gradient-to-r from-purple-600 to-pink-600 rounded-2xl mb-4">
-            <Brain className="w-6 h-6 lg:w-8 lg:h-8 text-white" />
-          </div>
-          <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white mb-2">
-            Your Solo Relationship Analysis
-          </h1>
-          <p className="text-sm lg:text-base text-gray-600 dark:text-gray-300 mb-4 lg:mb-6">
-            Professional insights from Dr. Priya Sharma - Relationship Counselor
-          </p>
-          
-          <div className="flex flex-col sm:flex-row justify-center gap-2 lg:gap-4">
-            <Button variant="outline" size="sm" icon={Download} className="text-xs lg:text-sm">
-              Download PDF
-            </Button>
-            <Button variant="outline" size="sm" icon={Share2} className="text-xs lg:text-sm">
-              Share Results
-            </Button>
-          </div>
-        </motion.div>
-
-        {/* Overview Stats */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-3 lg:gap-6 mb-6 lg:mb-8"
-        >
-          <Card className="p-4 lg:p-6 text-center">
-            <div className={`text-2xl lg:text-3xl font-bold mb-2 ${getScoreColor(overallScore)}`}>
-              {overallScore.toFixed(1)}/10
-            </div>
-            <div className="text-sm lg:text-base text-gray-600 dark:text-gray-300">Overall Score</div>
-            <div className={`text-xs lg:text-sm mt-1 font-medium ${getScoreColor(overallScore)}`}>
-              {getScoreLabel(overallScore)}
-            </div>
-          </Card>
-
-          <Card className="p-4 lg:p-6 text-center">
-            <div className="text-lg lg:text-xl font-semibold text-gray-900 dark:text-white mb-2">
-              {report.love_language_estimate}
-            </div>
-            <div className="text-sm lg:text-base text-gray-600 dark:text-gray-300">Love Language</div>
-            <div className="text-xs lg:text-sm text-gray-500 dark:text-gray-400 mt-1">Primary Pattern</div>
-          </Card>
-
-          <Card className="p-4 lg:p-6 text-center">
-            <div className={`text-2xl lg:text-3xl font-bold mb-2 ${
-              report.emotional_burden_score <= 5 ? 'text-green-600 dark:text-green-400' : 
-              report.emotional_burden_score <= 7 ? 'text-yellow-600 dark:text-yellow-400' : 'text-red-600 dark:text-red-400'
-            }`}>
-              {report.emotional_burden_score}/10
-            </div>
-            <div className="text-sm lg:text-base text-gray-600 dark:text-gray-300">Emotional Load</div>
-            <div className="text-xs lg:text-sm text-gray-500 dark:text-gray-400 mt-1">
-              {report.emotional_burden_score <= 5 ? 'Manageable' : 
-               report.emotional_burden_score <= 7 ? 'Moderate' : 'High Stress'}
-            </div>
-          </Card>
-        </motion.div>
-
-        {/* Counselor's Assessment */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="mb-6 lg:mb-8"
-        >
-          <Card className="p-4 lg:p-6 bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 border-purple-200 dark:border-purple-700">
-            <div className="flex items-center space-x-3 mb-4">
-              <div className="p-3 bg-purple-100 dark:bg-purple-800 rounded-full">
-                <BookOpen className="w-6 h-6 text-purple-600 dark:text-purple-400" />
-              </div>
-              <div>
-                <h2 className="text-lg lg:text-xl font-semibold text-gray-900 dark:text-white">Dr. Priya's Assessment</h2>
-                <p className="text-sm text-gray-600 dark:text-gray-300">Professional counselor perspective</p>
-              </div>
-            </div>
-            <div className="bg-white dark:bg-gray-800 p-4 lg:p-6 rounded-lg border-l-4 border-purple-500">
-              <p className="text-sm lg:text-base text-gray-700 dark:text-gray-300 leading-relaxed italic">
-                "{report.emotional_summary}"
-              </p>
-            </div>
-          </Card>
-        </motion.div>
-
-        {/* Category Scores */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="mb-6 lg:mb-8"
-        >
-          <Card className="p-4 lg:p-6">
-            <h2 className="text-lg lg:text-xl font-semibold text-gray-900 dark:text-white mb-4 lg:mb-6">
-              Detailed Analysis
-            </h2>
-            <div className="grid gap-3 lg:gap-4">
-              {categoryScores.map((category, index) => (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.4 + index * 0.1 }}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between p-3 lg:p-4 bg-gray-50 dark:bg-gray-800 rounded-lg"
-                >
-                  <div className="flex items-center space-x-3 mb-2 sm:mb-0">
-                    <category.icon className={`w-4 h-4 lg:w-5 lg:h-5 text-${category.color}-600 dark:text-${category.color}-400`} />
-                    <span className="font-medium text-gray-900 dark:text-white text-sm lg:text-base">{category.name}</span>
-                  </div>
-                  <div className="flex items-center space-x-3 lg:space-x-4">
-                    <div className="flex-1 sm:w-24 lg:w-32 bg-gray-200 dark:bg-gray-700 rounded-full h-2">
-                      <div
-                        className={`bg-${category.color}-500 h-2 rounded-full transition-all duration-1000`}
-                        style={{ width: `${category.score * 10}%` }}
-                      />
-                    </div>
-                    <span className={`font-semibold text-sm lg:text-base ${getScoreColor(category.score)} min-w-[3rem]`}>
-                      {category.score}/10
-                    </span>
-                    <span className={`text-xs lg:text-sm font-medium ${getScoreColor(category.score)} min-w-[4rem] text-right`}>
-                      {getScoreLabel(category.score)}
-                    </span>
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </Card>
-        </motion.div>
-
-        {/* Cultural Insights */}
-        {report.cultural_insights && report.cultural_insights.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4 }}
-            className="mb-6 lg:mb-8"
-          >
-            <Card className="p-4 lg:p-6 bg-gradient-to-r from-orange-50 to-yellow-50 dark:from-orange-900/20 dark:to-yellow-900/20 border-orange-200 dark:border-orange-700">
-              <div className="flex items-center space-x-3 mb-4">
-                <Home className="w-5 h-5 lg:w-6 lg:h-6 text-orange-600 dark:text-orange-400" />
-                <h2 className="text-lg lg:text-xl font-semibold text-orange-900 dark:text-orange-300">Cultural Context</h2>
-              </div>
-              <div className="space-y-3 lg:space-y-4">
-                {report.cultural_insights.map((insight, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.5 + index * 0.1 }}
-                    className="p-3 lg:p-4 bg-white dark:bg-gray-800 rounded-lg border-l-4 border-orange-500"
-                  >
-                    <span className="text-sm lg:text-base text-gray-700 dark:text-gray-300">{insight}</span>
-                  </motion.div>
-                ))}
-              </div>
-            </Card>
-          </motion.div>
-        )}
-
-        <div className="grid lg:grid-cols-2 gap-4 lg:gap-8 mb-6 lg:mb-8">
-          {/* Strengths */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5 }}
-          >
-            <Card className="p-4 lg:p-6 h-full">
-              <div className="flex items-center space-x-3 mb-4">
-                <CheckCircle className="w-5 h-5 lg:w-6 lg:h-6 text-green-600 dark:text-green-400" />
-                <h2 className="text-lg lg:text-xl font-semibold text-gray-900 dark:text-white">Your Strengths</h2>
-              </div>
-              <div className="space-y-2 lg:space-y-3">
-                {report.strengths.map((strength, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.6 + index * 0.1 }}
-                    className="flex items-start space-x-3 p-2 lg:p-3 bg-green-50 dark:bg-green-900/20 rounded-lg"
-                  >
-                    <div className="w-2 h-2 bg-green-500 rounded-full mt-2 flex-shrink-0" />
-                    <span className="text-sm lg:text-base text-gray-700 dark:text-gray-300">{strength}</span>
-                  </motion.div>
-                ))}
-              </div>
-            </Card>
-          </motion.div>
-
-          {/* Pain Points */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6 }}
-          >
-            <Card className="p-4 lg:p-6 h-full">
-              <div className="flex items-center space-x-3 mb-4">
-                <AlertTriangle className="w-5 h-5 lg:w-6 lg:h-6 text-orange-600 dark:text-orange-400" />
-                <h2 className="text-lg lg:text-xl font-semibold text-gray-900 dark:text-white">Areas of Concern</h2>
-              </div>
-              <div className="space-y-2 lg:space-y-3">
-                {report.pain_points.map((point, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.7 + index * 0.1 }}
-                    className="flex items-start space-x-3 p-2 lg:p-3 bg-orange-50 dark:bg-orange-900/20 rounded-lg"
-                  >
-                    <div className="w-2 h-2 bg-orange-500 rounded-full mt-2 flex-shrink-0" />
-                    <span className="text-sm lg:text-base text-gray-700 dark:text-gray-300">{point}</span>
-                  </motion.div>
-                ))}
-              </div>
-            </Card>
-          </motion.div>
-        </div>
-
-        {/* Counselor Notes */}
-        {report.counselor_notes && report.counselor_notes.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.7 }}
-            className="mb-6 lg:mb-8"
-          >
-            <Card className="p-4 lg:p-6 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border-blue-200 dark:border-blue-700">
-              <div className="flex items-center space-x-3 mb-4">
-                <BookOpen className="w-5 h-5 lg:w-6 lg:h-6 text-blue-600 dark:text-blue-400" />
-                <h2 className="text-lg lg:text-xl font-semibold text-blue-900 dark:text-blue-300">Personal Observations</h2>
-              </div>
-              <div className="space-y-3 lg:space-y-4">
-                {report.counselor_notes.map((note, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.8 + index * 0.1 }}
-                    className="p-3 lg:p-4 bg-white dark:bg-gray-800 rounded-lg border-l-4 border-blue-500"
-                  >
-                    <span className="text-sm lg:text-base text-gray-700 dark:text-gray-300 italic">"{note}"</span>
-                  </motion.div>
-                ))}
-              </div>
-            </Card>
-          </motion.div>
-        )}
-
-        {/* Red Flags */}
-        {report.red_flags && report.red_flags.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.8 }}
-            className="mb-6 lg:mb-8"
-          >
-            <Card className="p-4 lg:p-6 border-red-200 dark:border-red-700 bg-red-50 dark:bg-red-900/20">
-              <div className="flex items-center space-x-3 mb-4">
-                <AlertCircle className="w-5 h-5 lg:w-6 lg:h-6 text-red-600 dark:text-red-400" />
-                <h2 className="text-lg lg:text-xl font-semibold text-red-900 dark:text-red-300">Critical Patterns</h2>
-              </div>
-              <div className="space-y-2 lg:space-y-3">
-                {report.red_flags.map((flag, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.9 + index * 0.1 }}
-                    className="flex items-start space-x-3 p-2 lg:p-3 bg-red-100 dark:bg-red-800/20 rounded-lg border-l-4 border-red-500"
-                  >
-                    <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 mt-0.5 flex-shrink-0" />
-                    <span className="text-sm lg:text-base text-red-800 dark:text-red-300 font-medium">{flag}</span>
-                  </motion.div>
-                ))}
-              </div>
-            </Card>
-          </motion.div>
-        )}
-
-        {/* Deep Insights */}
-        {report.deep_insights && report.deep_insights.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.9 }}
-            className="mb-6 lg:mb-8"
-          >
-            <Card className="p-4 lg:p-6 bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 border-purple-200 dark:border-purple-700">
-              <div className="flex items-center space-x-3 mb-4">
-                <Lightbulb className="w-5 h-5 lg:w-6 lg:h-6 text-purple-600 dark:text-purple-400" />
-                <h2 className="text-lg lg:text-xl font-semibold text-purple-900 dark:text-purple-300">Breakthrough Insights</h2>
-              </div>
-              <div className="space-y-3 lg:space-y-4">
-                {report.deep_insights.map((insight, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 1.0 + index * 0.1 }}
-                    className="p-3 lg:p-4 bg-white dark:bg-gray-800 rounded-lg border-l-4 border-purple-500"
-                  >
-                    <span className="text-sm lg:text-base text-gray-700 dark:text-gray-300 italic font-medium">💡 {insight}</span>
-                  </motion.div>
-                ))}
-              </div>
-            </Card>
-          </motion.div>
-        )}
-
-        {/* Recommendations */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.0 }}
-          className="mb-6 lg:mb-8"
-        >
-          <Card className="p-4 lg:p-6">
-            <div className="flex items-center space-x-3 mb-4 lg:mb-6">
-              <TrendingUp className="w-5 h-5 lg:w-6 lg:h-6 text-purple-600 dark:text-purple-400" />
-              <h2 className="text-lg lg:text-xl font-semibold text-gray-900 dark:text-white">Your Action Plan</h2>
-            </div>
-            <div className="grid gap-3 lg:gap-4">
-              {report.recommendations.map((recommendation, index) => (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 1.1 + index * 0.1 }}
-                  className="flex items-start space-x-3 lg:space-x-4 p-3 lg:p-4 bg-purple-50 dark:bg-purple-900/20 rounded-lg border-l-4 border-purple-500"
-                >
-                  <div className="bg-purple-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-xs lg:text-sm font-semibold flex-shrink-0">
-                    {index + 1}
-                  </div>
-                  <span className="text-sm lg:text-base text-gray-700 dark:text-gray-300">{recommendation}</span>
-                </motion.div>
-              ))}
-            </div>
-          </Card>
-        </motion.div>
-
-        {/* Next Steps */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.1 }}
-          className="text-center"
-        >
-          <Card className="p-6 lg:p-8 bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 border-purple-200 dark:border-purple-700">
-            <h2 className="text-xl lg:text-2xl font-semibold text-gray-900 dark:text-white mb-4">
-              Ready for Deeper Connection?
-            </h2>
-            <p className="text-sm lg:text-base text-gray-600 dark:text-gray-300 mb-6">
-              Connect with your partner to unlock couple insights and start your journey together
-            </p>
-            <div className="flex flex-col sm:flex-row gap-3 lg:gap-4 justify-center">
-              <Button 
-                size="lg" 
-                onClick={() => navigate('/pair')}
-                icon={Users}
-                className="text-sm lg:text-base"
-              >
-                Connect with Partner
-              </Button>
-              <Button 
-                variant="outline"
-                size="lg" 
-                onClick={() => navigate('/dashboard')}
-                className="text-sm lg:text-base"
-              >
-                Back to Dashboard
-              </Button>
-            </div>
-          </Card>
-        </motion.div>
-      </div>
-    </div>
-  );
+  return <V2Report report={state.report} createdAt={state.createdAt!} />;
 };
+
+export default Report;

@@ -19,6 +19,8 @@ import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { api } from '../lib/api';
+import type { CheckinReport } from '../types';
+import { BAND_STYLES } from '../components/report/ReportParts';
 
 interface PairStatus {
   pairId: string;
@@ -35,10 +37,17 @@ export const Dashboard: React.FC = () => {
   const [pairStatus, setPairStatus] = useState<PairStatus | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [latest, setLatest] = useState<CheckinReport | null>(null);
+
   useEffect(() => {
     fetchPairStatus();
     refreshUserData();
+    api.get('/api/ai/report')
+      .then((res) => { if (res.data.data.analysis?.version === 'v2') setLatest(res.data.data.analysis); })
+      .catch(() => { /* no report yet */ });
   }, []);
+
+  const onOldCheckin = user?.reportVersion === 'v1' || (user?.questionnaireTaken && user?.checkinVersion === 'v1');
 
   const fetchPairStatus = async () => {
     try {
@@ -53,37 +62,37 @@ export const Dashboard: React.FC = () => {
 
   const nextSteps = [
     {
-      title: 'Complete Your Profile',
-      description: 'Add more details to get better AI insights',
+      title: 'Complete your profile',
+      description: 'Your relationship stage and living situation help tailor questions and advice',
       icon: Users,
       action: () => navigate('/profile'),
       completed: true,
     },
     {
-      title: 'Take the Questionnaire',
-      description: '40 deep questions to understand your relationship patterns',
+      title: 'Take the check-in',
+      description: 'About 8 minutes of one-tap, research-based questions',
       icon: FileText,
       action: () => navigate('/questionnaire'),
-      completed: user?.questionnaireTaken || false,
+      completed: (user?.questionnaireTaken && !onOldCheckin) || false,
     },
     {
-      title: 'View Your Solo Report',
-      description: 'Get personalized insights about your relationship style',
+      title: 'Read your report',
+      description: 'Your strengths, focus areas and exercises to try together',
       icon: Brain,
       action: () => navigate('/report'),
       completed: user?.reportGenerated || false,
       disabled: !user?.questionnaireTaken,
     },
     {
-      title: 'Connect with Partner',
-      description: 'Sync accounts to unlock couple features',
+      title: 'Pair with your partner',
+      description: 'Compare how you each see the relationship (answers stay private)',
       icon: UserPlus,
       action: () => navigate('/pair'),
       completed: pairStatus?.isConnected || false,
     },
     {
-      title: 'Chat with AI Assistant',
-      description: 'Get real-time relationship advice and insights',
+      title: 'Talk to your coach',
+      description: 'An AI coach that knows your results and your situation',
       icon: MessageSquare,
       action: () => navigate('/chatbot'),
       completed: false,
@@ -92,24 +101,24 @@ export const Dashboard: React.FC = () => {
 
   const stats = [
     { 
-      label: 'Questionnaire Progress', 
-      value: user?.questionnaireTaken ? '100%' : '0%',
-      color: user?.questionnaireTaken ? 'text-green-600 dark:text-green-400' : 'text-purple-600 dark:text-purple-400'
+      label: 'Check-in',
+      value: user?.questionnaireTaken && !onOldCheckin ? 'Done' : 'To do',
+      color: user?.questionnaireTaken && !onOldCheckin ? 'text-green-600 dark:text-green-400' : 'text-purple-600 dark:text-purple-400'
     },
     { 
-      label: 'AI Insights Generated', 
-      value: user?.reportGenerated ? '1' : '0',
-      color: user?.reportGenerated ? 'text-green-600 dark:text-green-400' : 'text-gray-600 dark:text-gray-400'
+      label: 'Relationship health',
+      value: latest?.overall ? `${latest.overall.score}/100` : '–',
+      color: latest?.overall ? BAND_STYLES[latest.overall.band].text : 'text-gray-600 dark:text-gray-400'
     },
     { 
-      label: 'Partner Connection', 
-      value: pairStatus?.isConnected ? 'Connected' : 'Pending',
+      label: 'Partner',
+      value: pairStatus?.isConnected ? (pairStatus.partnerName?.split(' ')[0] || 'Connected') : 'Not paired',
       color: pairStatus?.isConnected ? 'text-green-600 dark:text-green-400' : 'text-orange-600 dark:text-orange-400'
     },
     { 
-      label: 'Weekly Syncs', 
-      value: '0',
-      color: 'text-gray-600 dark:text-gray-400'
+      label: 'Top focus',
+      value: latest?.growth?.[0] ? (latest.dimensions.find((d) => d.key === latest.growth[0])?.label ?? '–') : '–',
+      color: 'text-gray-900 dark:text-white'
     },
   ];
 
@@ -125,18 +134,18 @@ export const Dashboard: React.FC = () => {
       return { message: 'Connect with partner first', color: 'orange' };
     }
     if (!user?.questionnaireTaken) {
-      return { message: 'Complete your questionnaire first', color: 'orange' };
+      return { message: 'Do your check-in first', color: 'orange' };
     }
     if (!user?.reportGenerated) {
       return { message: 'Generate your solo report first', color: 'orange' };
     }
     if (!pairStatus?.partnerQuestionnaireTaken) {
-      return { message: `Waiting for ${pairStatus.partnerName} to complete questionnaire`, color: 'orange' };
+      return { message: `Waiting for ${pairStatus.partnerName} to do their check-in`, color: 'orange' };
     }
     if (!pairStatus?.partnerReportGenerated) {
       return { message: `Waiting for ${pairStatus.partnerName} to generate their report`, color: 'orange' };
     }
-    return { message: 'Ready to generate couple report!', color: 'green' };
+    return { message: 'Both check-ins are done. Your couple report is ready.', color: 'green' };
   };
 
   const coupleReportStatus = getCoupleReportStatus();
@@ -151,12 +160,23 @@ export const Dashboard: React.FC = () => {
           className="mb-4 sm:mb-8"
         >
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mb-1 sm:mb-2">
-            Welcome back, {user?.name}! 👋
+            Hi, {user?.name?.split(' ')[0]} 👋
           </h1>
           <p className="text-sm sm:text-base text-gray-600 dark:text-gray-300">
-            Continue your relationship journey and discover deeper connections
+            {latest?.narrative?.focus?.[0]
+              ? <>This week, try the <button onClick={() => navigate('/report')} className="font-medium text-purple-600 dark:text-purple-400 hover:underline">"{latest.narrative.focus[0].exercise.title}"</button> exercise for {latest.narrative.focus[0].label.toLowerCase()}.</>
+              : 'Start with the check-in. It takes about 8 minutes.'}
           </p>
         </motion.div>
+
+        {onOldCheckin && (
+          <div className="mb-6 rounded-xl border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-900/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-sm text-purple-900 dark:text-purple-200">
+              <strong>New:</strong> the check-in has been rebuilt. It's shorter, research-based and works for every kind of relationship. Retake it for a much more useful report.
+            </p>
+            <Button size="sm" onClick={() => navigate('/questionnaire?retake=1')}>Take the new check-in</Button>
+          </div>
+        )}
 
         {/* Stats Grid */}
         <motion.div
@@ -206,7 +226,7 @@ export const Dashboard: React.FC = () => {
                   icon={canGenerateCoupleReport ? Sparkles : Clock}
                   className="w-full sm:w-auto"
                 >
-                  {canGenerateCoupleReport ? 'Generate Couple Report' : 'Requirements Not Met'}
+                  {canGenerateCoupleReport ? 'Open couple report' : 'Not ready yet'}
                 </Button>
               </div>
             </Card>
@@ -290,7 +310,7 @@ export const Dashboard: React.FC = () => {
               onClick={() => navigate(user?.questionnaireTaken ? '/report' : '/questionnaire')}
               className="w-full sm:w-auto text-xs sm:text-sm"
             >
-              {user?.questionnaireTaken ? 'View Solo Report' : 'Take Questionnaire'}
+              {user?.questionnaireTaken ? 'View my report' : 'Take the check-in'}
             </Button>
           </Card>
 

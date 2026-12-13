@@ -18,12 +18,18 @@ const getUserFlags = async (userId) => {
   const { rows } = await pool.query(
     `SELECT
        EXISTS (SELECT 1 FROM user_questionnaire_sessions WHERE user_id = $1 AND status = 'completed') AS questionnaire_taken,
-       EXISTS (SELECT 1 FROM ai_reports WHERE user_id = $1) AS report_generated`,
+       EXISTS (SELECT 1 FROM ai_reports WHERE user_id = $1) AS report_generated,
+       (SELECT questionnaire_version FROM user_questionnaire_sessions
+         WHERE user_id = $1 AND status = 'completed' ORDER BY completed_at DESC NULLS LAST LIMIT 1) AS checkin_version,
+       (SELECT report_json->>'version' FROM ai_reports WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1) AS report_version`,
     [userId]
   );
   return {
     questionnaireTaken: rows[0].questionnaire_taken,
-    reportGenerated: rows[0].report_generated
+    reportGenerated: rows[0].report_generated,
+    // 'v2' = current check-in; 'v1' = the old 40-question version (prompt them to retake)
+    checkinVersion: rows[0].checkin_version || null,
+    reportVersion: rows[0].report_version || (rows[0].report_generated ? 'v1' : null)
   };
 };
 
@@ -48,6 +54,8 @@ const toUserDto = (user, flags) => ({
   age: user.age,
   gender: user.gender,
   relationshipStatus: user.relationship_status,
+  relationshipLength: user.relationship_length,
+  livingArrangement: user.living_arrangement,
   ...flags
 });
 
@@ -55,6 +63,8 @@ const toUserDto = (user, flags) => ({
 const register = async (req, res) => {
   try {
     const { password, name, age, gender, relationship_status, phone } = req.body;
+    const relationship_length = req.body.relationship_length || null;
+    const living_arrangement = req.body.living_arrangement || null;
     const email = req.body.email.trim().toLowerCase();
     const requestedUsername = req.body.username || null;
 
@@ -76,10 +86,11 @@ const register = async (req, res) => {
     const password_hash = await bcrypt.hash(password, SALT_ROUNDS);
 
     const result = await pool.query(
-      `INSERT INTO users (username, email, password_hash, name, age, gender, relationship_status, phone)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING id, username, email, name, age, gender, relationship_status`,
-      [username, email, password_hash, name, age, gender, relationship_status, phone]
+      `INSERT INTO users (username, email, password_hash, name, age, gender, relationship_status, phone,
+                          relationship_length, living_arrangement)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING id, username, email, name, age, gender, relationship_status, relationship_length, living_arrangement`,
+      [username, email, password_hash, name, age, gender, relationship_status, phone, relationship_length, living_arrangement]
     );
 
     const user = result.rows[0];
@@ -93,7 +104,7 @@ const register = async (req, res) => {
       success: true,
       message: 'User registered successfully',
       data: {
-        user: toUserDto(user, { questionnaireTaken: false, reportGenerated: false }),
+        user: toUserDto(user, { questionnaireTaken: false, reportGenerated: false, checkinVersion: null, reportVersion: null }),
         token
       }
     });
@@ -155,7 +166,7 @@ const login = async (req, res) => {
 const getMe = async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, username, email, name, age, gender, relationship_status
+      `SELECT id, username, email, name, age, gender, relationship_status, relationship_length, living_arrangement
        FROM users WHERE id = $1`,
       [req.user.id]
     );
@@ -168,6 +179,8 @@ const getMe = async (req, res) => {
       data: {
         ...user,
         relationshipStatus: user.relationship_status,
+        relationshipLength: user.relationship_length,
+        livingArrangement: user.living_arrangement,
         ...flags
       }
     });

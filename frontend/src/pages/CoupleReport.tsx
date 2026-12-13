@@ -1,463 +1,240 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { 
-  Users, 
-  Heart, 
-  MessageCircle, 
-  TrendingUp, 
-  AlertTriangle, 
-  CheckCircle, 
-  ArrowRight,
-  Download,
-  Share2,
-  Sparkles,
-  Eye,
-  Lightbulb,
-  Target,
-  Home
-} from 'lucide-react';
+import { CalendarHeart, Eye, HeartHandshake, MessagesSquare, RefreshCw, Sparkles, Users } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
+import { api, getErrorMessage } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../lib/api';
+import type { CoupleCheckinReport } from '../types';
+import { LegacyCoupleReport } from './LegacyCoupleReport';
+import { BAND_STYLES, Disclaimer, ExerciseCard, ScoreRing } from '../components/report/ReportParts';
 
-interface CoupleReportData {
-  compatibility_score: number;
-  communication_harmony: number;
-  trust_alignment: number;
-  intimacy_balance: number;
-  conflict_resolution_style: number;
-  future_vision_alignment: number;
-  cultural_adaptation_sync: number;
-  shared_strengths: string[];
-  growth_areas: string[];
-  couple_recommendations: string[];
-  partner_messages: {
-    to_partner_a: string;
-    to_partner_b: string;
-  };
-  relationship_insights: string[];
-  compatibility_level: string;
-  couple_summary: string;
-}
+interface PairStatus { isConnected: boolean; partnerName: string | null; partnerReportGenerated: boolean }
 
-export const CoupleReport: React.FC = () => {
-  const { user } = useAuth();
-  const navigate = useNavigate();
-  const [report, setReport] = useState<CoupleReportData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [generating, setGenerating] = useState(false);
+const PERCEPTION_TEXT = {
+  you_about_partner: {
+    accurate: (p: string) => `You read ${p}'s happiness accurately. That kind of attunement is a real strength.`,
+    happier_than_you_think: (p: string) => `${p} is happier in the relationship than you guessed. Good news, and worth telling each other more often.`,
+    less_happy_than_you_think: (p: string) => `${p} is less happy than you guessed. A gentle, curious conversation ("How are you really feeling about us?") could help.`,
+  },
+  partner_about_you: {
+    accurate: (p: string) => `${p} read your happiness accurately.`,
+    happier_than_you_think: (p: string) => `You're happier than ${p} guessed. Letting them know could be a lovely surprise.`,
+    less_happy_than_you_think: (p: string) => `${p} thinks you're happier than you said you are. It may be worth sharing what's on your mind.`,
+  },
+} as const;
 
-  useEffect(() => {
-    checkCoupleEligibility();
-  }, []);
-
-  const checkCoupleEligibility = async () => {
-    try {
-      
-      // Check pair status
-      const pairResponse = await api.get('/api/pair/status');
-      
-      const pairStatus = pairResponse.data.data;
-      
-      if (!pairStatus.isConnected) {
-        setError('You need to be connected with a partner to view couple reports.');
-        setLoading(false);
-        return;
-      }
-
-      // Try to fetch existing couple report
-      try {
-        const reportResponse = await api.get('/api/ai/couple-report');
-        setReport(reportResponse.data.data.analysis);
-      } catch (reportError: any) {
-        if (reportError.response?.status === 404) {
-          // No report exists, check if both partners completed questionnaire
-          if (!user?.questionnaireTaken || !pairStatus.partnerQuestionnaireTaken) {
-            setError('Both partners need to complete the questionnaire before generating a couple report.');
-          }
-        } else {
-          setError('Failed to load couple report');
-        }
-      }
-    } catch (err: any) {
-      setError('Failed to check couple status');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const generateCoupleReport = async () => {
-    setGenerating(true);
-    setError(null);
-    
-    try {
-      const response = await api.post('/api/ai/generate-couple-report', {});
-      
-      setReport(response.data.data.analysis);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to generate couple report');
-    } finally {
-      setGenerating(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-600 dark:text-gray-300">Loading couple report...</p>
-        </div>
+const Comparison: React.FC<{ report: CoupleCheckinReport; partner: string }> = ({ report, partner }) => (
+  <Card className="p-6">
+    <div className="flex items-center justify-between mb-4">
+      <h2 className="text-xl font-bold text-gray-900 dark:text-white">Side by side</h2>
+      <div className="flex gap-4 text-xs text-gray-500 dark:text-gray-400">
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-purple-600" />You</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-teal-500" />{partner}</span>
       </div>
-    );
-  }
-
-  if (error && !report) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <Card className="p-8 text-center max-w-md">
-          <AlertTriangle className="w-16 h-16 text-orange-500 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">Couple Report Not Available</h2>
-          <p className="text-gray-600 dark:text-gray-300 mb-6">{error}</p>
-          <div className="space-y-2">
-            <Button onClick={() => navigate('/pair')}>
-              Manage Partner Connection
-            </Button>
-            <Button variant="outline" onClick={() => navigate('/dashboard')}>
-              Back to Dashboard
-            </Button>
+    </div>
+    <ul className="space-y-4">
+      {report.comparison.map((c) => (
+        <li key={c.key}>
+          <div className="flex justify-between text-sm mb-1.5">
+            <span className="font-medium text-gray-800 dark:text-gray-200">{c.label}</span>
+            {c.gap >= 20 && <span className="text-xs font-semibold text-amber-600 dark:text-amber-400">You see this differently</span>}
           </div>
-        </Card>
-      </div>
-    );
-  }
+          <div className="relative h-3 rounded-full bg-gray-100 dark:bg-gray-800">
+            <div className="absolute top-1/2 h-1 -translate-y-1/2 bg-gray-300 dark:bg-gray-600 rounded" style={{ left: `${Math.min(c.you, c.partner)}%`, width: `${c.gap}%` }} />
+            <span className="absolute top-1/2 -translate-y-1/2 -ml-2 w-4 h-4 rounded-full bg-purple-600 ring-2 ring-white dark:ring-gray-900" style={{ left: `${c.you}%` }} title={`You: ${c.you}`} />
+            <span className="absolute top-1/2 -translate-y-1/2 -ml-2 w-4 h-4 rounded-full bg-teal-500 ring-2 ring-white dark:ring-gray-900" style={{ left: `${c.partner}%` }} title={`${partner}: ${c.partner}`} />
+          </div>
+        </li>
+      ))}
+    </ul>
+    <p className="text-xs text-gray-400 mt-4">Each dot is that person's score out of 100. Only area scores are shared, never individual answers.</p>
+  </Card>
+);
 
-  if (!report) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <Card className="p-8 text-center max-w-md">
-          <Sparkles className="w-16 h-16 text-purple-500 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">Generate Your Couple Report</h2>
-          <p className="text-gray-600 dark:text-gray-300 mb-6">
-            Both you and your partner have completed the questionnaire. Generate your comprehensive couple analysis now!
-          </p>
-          <Button 
-            onClick={generateCoupleReport}
-            loading={generating}
-            icon={Sparkles}
-            size="lg"
-          >
-            {generating ? 'Generating Report...' : 'Generate Couple Report'}
-          </Button>
-        </Card>
-      </div>
-    );
-  }
-
-  const categoryScores = [
-    { name: 'Overall Compatibility', score: report.compatibility_score, color: 'purple', icon: Heart },
-    { name: 'Communication Harmony', score: report.communication_harmony, color: 'blue', icon: MessageCircle },
-    { name: 'Trust Alignment', score: report.trust_alignment, color: 'green', icon: CheckCircle },
-    { name: 'Intimacy Balance', score: report.intimacy_balance, color: 'pink', icon: Heart },
-    { name: 'Conflict Resolution', score: report.conflict_resolution_style, color: 'orange', icon: Target },
-    { name: 'Future Vision', score: report.future_vision_alignment, color: 'indigo', icon: TrendingUp },
-    { name: 'Cultural Sync', score: report.cultural_adaptation_sync, color: 'teal', icon: Home },
-  ];
-
-  const getScoreColor = (score: number) => {
-    if (score >= 8) return 'text-green-600 dark:text-green-400';
-    if (score >= 6) return 'text-yellow-600 dark:text-yellow-400';
-    return 'text-red-600 dark:text-red-400';
-  };
-
-  const getCompatibilityEmoji = (level: string) => {
-    switch (level.toLowerCase()) {
-      case 'excellent': return '💖';
-      case 'very good': return '💕';
-      case 'good': return '💗';
-      case 'fair': return '💛';
-      default: return '💙';
-    }
-  };
+const V2CoupleReport: React.FC<{ report: CoupleCheckinReport; partner: string; canRefresh: boolean; onRefresh: () => void; refreshing: boolean }> = ({ report, partner, canRefresh, onRefresh, refreshing }) => {
+  const navigate = useNavigate();
+  const band = report.compatibility_score >= 70 ? 'strong' : report.compatibility_score >= 45 ? 'mixed' : 'needs_attention';
+  const perceptionLines = [
+    report.perception.you_about_partner && PERCEPTION_TEXT.you_about_partner[report.perception.you_about_partner](partner),
+    report.perception.partner_about_you && PERCEPTION_TEXT.partner_about_you[report.perception.partner_about_you](partner),
+  ].filter(Boolean) as string[];
 
   return (
-    <div className="min-h-screen p-2 sm:p-4 lg:p-6">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-6 lg:mb-8"
-        >
-          <div className="inline-flex items-center justify-center w-12 h-12 lg:w-16 lg:h-16 bg-gradient-to-r from-purple-600 to-pink-600 rounded-2xl mb-4">
-            <Users className="w-6 h-6 lg:w-8 lg:h-8 text-white" />
-          </div>
-          <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 dark:text-white mb-2">
-            Your Couple Analysis
-          </h1>
-          <p className="text-sm lg:text-base text-gray-600 dark:text-gray-300 mb-4 lg:mb-6">
-            Comprehensive relationship insights for both partners
-          </p>
-          
-          <div className="flex flex-col sm:flex-row justify-center gap-2 lg:gap-4">
-            <Button variant="outline" size="sm" icon={Download} className="text-xs lg:text-sm">
-              Download PDF
-            </Button>
-            <Button variant="outline" size="sm" icon={Share2} className="text-xs lg:text-sm">
-              Share Results
-            </Button>
-          </div>
-        </motion.div>
-
-        {/* Compatibility Overview */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="mb-6 lg:mb-8"
-        >
-          <Card className="p-6 bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 border-purple-200 dark:border-purple-700">
-            <div className="text-center">
-              <div className="text-4xl mb-4">{getCompatibilityEmoji(report.compatibility_level)}</div>
-              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                {report.compatibility_level} Compatibility
-              </h2>
-              <div className={`text-3xl font-bold mb-4 ${getScoreColor(report.compatibility_score)}`}>
-                {report.compatibility_score}/10
-              </div>
-              <p className="text-gray-700 dark:text-gray-300 italic max-w-3xl mx-auto">
-                "{report.couple_summary}"
-              </p>
-            </div>
-          </Card>
-        </motion.div>
-
-        {/* Partner Messages */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="mb-6 lg:mb-8"
-        >
-          <Card className="p-6">
-            <div className="flex items-center space-x-3 mb-6">
-              <MessageCircle className="w-6 h-6 text-purple-600" />
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Messages for Each Other</h2>
-            </div>
-            
-            <div className="grid md:grid-cols-2 gap-6">
-              <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border-l-4 border-blue-500">
-                <h3 className="font-medium text-blue-900 dark:text-blue-300 mb-2">For You:</h3>
-                <p className="text-blue-800 dark:text-blue-200 italic">
-                  "{report.partner_messages.to_partner_a}"
-                </p>
-              </div>
-              
-              <div className="p-4 bg-pink-50 dark:bg-pink-900/20 rounded-lg border-l-4 border-pink-500">
-                <h3 className="font-medium text-pink-900 dark:text-pink-300 mb-2">For Your Partner:</h3>
-                <p className="text-pink-800 dark:text-pink-200 italic">
-                  "{report.partner_messages.to_partner_b}"
-                </p>
-              </div>
-            </div>
-          </Card>
-        </motion.div>
-
-        {/* Detailed Scores */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.3 }}
-          className="mb-6 lg:mb-8"
-        >
-          <Card className="p-6">
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-white mb-6">
-              Relationship Dimensions
-            </h2>
-            <div className="grid gap-4">
-              {categoryScores.map((category, index) => (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: 0.4 + index * 0.1 }}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-gray-50 dark:bg-gray-800 rounded-lg"
-                >
-                  <div className="flex items-center space-x-3 mb-2 sm:mb-0">
-                    <category.icon className={`w-5 h-5 text-${category.color}-600 dark:text-${category.color}-400`} />
-                    <span className="font-medium text-gray-900 dark:text-white">{category.name}</span>
-                  </div>
-                  <div className="flex items-center space-x-4">
-                    <div className="flex-1 sm:w-32 bg-gray-200 dark:bg-gray-700 rounded-full h-2">
-                      <div
-                        className={`bg-${category.color}-500 h-2 rounded-full transition-all duration-1000`}
-                        style={{ width: `${category.score * 10}%` }}
-                      />
-                    </div>
-                    <span className={`font-semibold ${getScoreColor(category.score)} min-w-[3rem]`}>
-                      {category.score}/10
-                    </span>
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </Card>
-        </motion.div>
-
-        <div className="grid lg:grid-cols-2 gap-6 mb-8">
-          {/* Shared Strengths */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5 }}
-          >
-            <Card className="p-6 h-full">
-              <div className="flex items-center space-x-3 mb-4">
-                <CheckCircle className="w-6 h-6 text-green-600" />
-                <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Shared Strengths</h2>
-              </div>
-              <div className="space-y-3">
-                {report.shared_strengths.map((strength, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.6 + index * 0.1 }}
-                    className="flex items-start space-x-3 p-3 bg-green-50 dark:bg-green-900/20 rounded-lg"
-                  >
-                    <div className="w-2 h-2 bg-green-500 rounded-full mt-2 flex-shrink-0" />
-                    <span className="text-gray-700 dark:text-gray-300">{strength}</span>
-                  </motion.div>
-                ))}
-              </div>
-            </Card>
-          </motion.div>
-
-          {/* Growth Areas */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6 }}
-          >
-            <Card className="p-6 h-full">
-              <div className="flex items-center space-x-3 mb-4">
-                <TrendingUp className="w-6 h-6 text-orange-600" />
-                <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Growth Opportunities</h2>
-              </div>
-              <div className="space-y-3">
-                {report.growth_areas.map((area, index) => (
-                  <motion.div
-                    key={index}
-                    initial={{ opacity: 0, x: -10 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: 0.7 + index * 0.1 }}
-                    className="flex items-start space-x-3 p-3 bg-orange-50 dark:bg-orange-900/20 rounded-lg"
-                  >
-                    <div className="w-2 h-2 bg-orange-500 rounded-full mt-2 flex-shrink-0" />
-                    <span className="text-gray-700 dark:text-gray-300">{area}</span>
-                  </motion.div>
-                ))}
-              </div>
-            </Card>
-          </motion.div>
+    <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-purple-600 dark:text-purple-400">Couple report</p>
+          <h1 className="text-3xl font-bold text-gray-900 dark:text-white">You & {partner}</h1>
         </div>
-
-        {/* Relationship Insights */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.7 }}
-          className="mb-8"
-        >
-          <Card className="p-6 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border-blue-200 dark:border-blue-700">
-            <div className="flex items-center space-x-3 mb-4">
-              <Lightbulb className="w-6 h-6 text-blue-600" />
-              <h2 className="text-xl font-semibold text-blue-900 dark:text-blue-300">Deep Relationship Insights</h2>
-            </div>
-            <div className="space-y-4">
-              {report.relationship_insights.map((insight, index) => (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.8 + index * 0.1 }}
-                  className="p-4 bg-white dark:bg-gray-800 rounded-lg border-l-4 border-blue-500"
-                >
-                  <span className="text-gray-700 dark:text-gray-300 italic font-medium">💡 {insight}</span>
-                </motion.div>
-              ))}
-            </div>
-          </Card>
-        </motion.div>
-
-        {/* Couple Recommendations */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.8 }}
-          className="mb-8"
-        >
-          <Card className="p-6">
-            <div className="flex items-center space-x-3 mb-6">
-              <Target className="w-6 h-6 text-purple-600" />
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">Your Couple Action Plan</h2>
-            </div>
-            <div className="grid gap-4">
-              {report.couple_recommendations.map((recommendation, index) => (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.9 + index * 0.1 }}
-                  className="flex items-start space-x-4 p-4 bg-purple-50 dark:bg-purple-900/20 rounded-lg border-l-4 border-purple-500"
-                >
-                  <div className="bg-purple-600 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm font-semibold flex-shrink-0">
-                    {index + 1}
-                  </div>
-                  <span className="text-gray-700 dark:text-gray-300">{recommendation}</span>
-                </motion.div>
-              ))}
-            </div>
-          </Card>
-        </motion.div>
-
-        {/* Next Steps */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.0 }}
-          className="text-center"
-        >
-          <Card className="p-8 bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 border-purple-200 dark:border-purple-700">
-            <h2 className="text-2xl font-semibold text-gray-900 dark:text-white mb-4">
-              Continue Your Journey Together
-            </h2>
-            <p className="text-gray-600 dark:text-gray-300 mb-6">
-              Use these insights to strengthen your bond and build a deeper connection
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Button 
-                size="lg" 
-                onClick={() => navigate('/dashboard')}
-                className="text-sm lg:text-base"
-              >
-                Back to Dashboard
-              </Button>
-              <Button 
-                variant="outline"
-                size="lg" 
-                onClick={() => navigate('/report')}
-                className="text-sm lg:text-base"
-              >
-                View Solo Report
-              </Button>
-            </div>
-          </Card>
-        </motion.div>
+        {canRefresh && <Button size="sm" variant="outline" icon={RefreshCw} loading={refreshing} onClick={onRefresh}>Update with latest check-ins</Button>}
       </div>
+
+      <Card className="p-6 sm:p-8">
+        <div className="flex flex-col md:flex-row gap-6 md:items-center">
+          <div className="flex flex-col items-center gap-2 md:pr-6 md:border-r border-gray-200 dark:border-gray-700">
+            <ScoreRing score={report.compatibility_score} band={band} label="Couple score" />
+            <span className={`font-semibold ${BAND_STYLES[band].text}`}>{report.compatibility_level}</span>
+          </div>
+          <div className="flex-1">
+            <p className="text-gray-800 dark:text-gray-200 leading-relaxed">{report.couple_summary}</p>
+            <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+              <div className="rounded-lg bg-gray-50 dark:bg-gray-800 p-3">
+                <p className="text-gray-500 dark:text-gray-400 text-xs">Relationship health</p>
+                <p className="font-semibold text-gray-900 dark:text-white">{report.health}/100</p>
+              </div>
+              {report.alignment !== null && (
+                <div className="rounded-lg bg-gray-50 dark:bg-gray-800 p-3">
+                  <p className="text-gray-500 dark:text-gray-400 text-xs">How aligned you are</p>
+                  <p className="font-semibold text-gray-900 dark:text-white">{report.alignment}/100</p>
+                </div>
+              )}
+            </div>
+            {report.ai && <p className="mt-4 flex items-center gap-1.5 text-xs text-gray-400"><Sparkles className="w-3.5 h-3.5" /> Personalised with AI, grounded in both your scores</p>}
+          </div>
+        </div>
+      </Card>
+
+      {perceptionLines.length > 0 && (
+        <Card className="p-6">
+          <h2 className="flex items-center gap-2 text-xl font-bold text-gray-900 dark:text-white mb-3"><Eye className="w-5 h-5 text-purple-600" /> How well you read each other</h2>
+          <ul className="space-y-2">{perceptionLines.map((l) => <li key={l} className="text-gray-700 dark:text-gray-300">{l}</li>)}</ul>
+        </Card>
+      )}
+
+      {report.shared_strengths.length > 0 && (
+        <Card className="p-6">
+          <h2 className="flex items-center gap-2 text-xl font-bold text-gray-900 dark:text-white mb-3"><HeartHandshake className="w-5 h-5 text-emerald-500" /> What you share</h2>
+          <div className="flex flex-wrap gap-2">
+            {report.shared_strengths.map((k) => (
+              <span key={k} className="rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-800 dark:text-emerald-300 px-3 py-1 text-sm font-medium">
+                {report.comparison.find((c) => c.key === k)?.label}
+              </span>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {report.talk_about.length > 0 && (
+        <section>
+          <h2 className="flex items-center gap-2 text-xl font-bold text-gray-900 dark:text-white mb-3"><MessagesSquare className="w-5 h-5 text-teal-500" /> Worth talking about</h2>
+          <div className="space-y-4">
+            {report.talk_about.map((t) => (
+              <Card key={t.dimension} className="p-6">
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">{t.label}</h3>
+                <p className="text-gray-700 dark:text-gray-300 mb-3">{t.why}</p>
+                <p className="rounded-lg bg-gray-50 dark:bg-gray-800 px-4 py-3 text-sm text-gray-800 dark:text-gray-200 mb-3">
+                  <strong>Start with:</strong> "{t.starter}"
+                </p>
+                <ExerciseCard exercise={t.exercise} />
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <Comparison report={report} partner={partner} />
+
+      {report.date_idea && (
+        <Card className="p-6">
+          <h2 className="flex items-center gap-2 text-xl font-bold text-gray-900 dark:text-white mb-2"><CalendarHeart className="w-5 h-5 text-pink-500" /> A date idea for you two</h2>
+          <p className="text-gray-700 dark:text-gray-300">{report.date_idea}</p>
+        </Card>
+      )}
+
+      <div className="grid sm:grid-cols-2 gap-3">
+        <Button onClick={() => navigate('/chatbot')}>Get coaching on this</Button>
+        <Button variant="outline" onClick={() => navigate('/report')}>My own report</Button>
+      </div>
+      <Disclaimer />
     </div>
   );
 };
+
+export const CoupleReport: React.FC = () => {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [status, setStatus] = useState<PairStatus | null>(null);
+  const [report, setReport] = useState<CoupleCheckinReport | null>(null);
+  const [legacy, setLegacy] = useState(false);
+  const [canRefresh, setCanRefresh] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const s = (await api.get('/api/pair/status')).data.data as PairStatus;
+      setStatus(s);
+      if (s.isConnected) {
+        try {
+          const r = (await api.get('/api/ai/couple-report')).data.data;
+          if (r.analysis?.version === 'v2') { setReport(r.analysis); setCanRefresh(!!r.canRefresh); } else setLegacy(true);
+        } catch { /* no report yet */ }
+      }
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not load your couple report'));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const generate = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = (await api.post('/api/ai/generate-couple-report', {})).data.data;
+      if (r.analysis?.version === 'v2') { setReport(r.analysis); setCanRefresh(false); } else { setLegacy(true); }
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not create the couple report'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const partner = (status?.partnerName || 'your partner').split(' ')[0];
+
+  if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><div className="w-12 h-12 border-4 border-purple-600 border-t-transparent rounded-full animate-spin" /></div>;
+  if (legacy) return <LegacyCoupleReport />;
+  if (report) return <V2CoupleReport report={report} partner={partner} canRefresh={canRefresh} onRefresh={() => void generate()} refreshing={busy} />;
+
+  const youReady = !!user?.reportGenerated;
+  const partnerReady = !!status?.partnerReportGenerated;
+
+  return (
+    <div className="max-w-lg mx-auto px-4 py-16">
+      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}>
+        <Card className="p-8 text-center">
+          <Users className="w-12 h-12 text-purple-500 mx-auto mb-4" />
+          {!status?.isConnected ? (
+            <>
+              <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Connect with your partner</h1>
+              <p className="text-gray-600 dark:text-gray-300 mb-6">Once you're paired and you've both done the check-in, you'll see how your views compare and what's worth talking about.</p>
+              <Button onClick={() => navigate('/pair')}>Pair with your partner</Button>
+            </>
+          ) : (
+            <>
+              <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">Your couple report with {partner}</h1>
+              <ul className="text-left space-y-2 mb-6 text-sm">
+                <li className={youReady ? 'text-emerald-600' : 'text-gray-500'}>{youReady ? '✓' : '○'} Your check-in report</li>
+                <li className={partnerReady ? 'text-emerald-600' : 'text-gray-500'}>{partnerReady ? '✓' : '○'} {partner}'s check-in report</li>
+              </ul>
+              {error && <p className="text-sm text-red-600 dark:text-red-400 mb-4">{error}</p>}
+              {youReady && partnerReady
+                ? <Button icon={Sparkles} loading={busy} onClick={() => void generate()}>Create our couple report</Button>
+                : !youReady
+                  ? <Button onClick={() => navigate('/questionnaire')}>Do my check-in</Button>
+                  : <p className="text-gray-600 dark:text-gray-300">We'll be ready as soon as {partner} finishes their check-in.</p>}
+            </>
+          )}
+        </Card>
+      </motion.div>
+    </div>
+  );
+};
+
+export default CoupleReport;

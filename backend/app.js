@@ -97,7 +97,7 @@ app.use('/api/auth/login', loginLimiter);
 app.use('/api/auth/register', registerLimiter);
 app.use('/api/pair/connect', pairConnectLimiter);
 app.use(['/api/ai/generate-report', '/api/ai/generate-couple-report'], aiLimiter);
-app.use('/api/chatbot', chatLimiter);
+app.use('/api/chatbot/message', chatLimiter);
 
 // API routes
 app.use('/api/auth', authRoutes);

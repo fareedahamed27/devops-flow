@@ -20,7 +20,7 @@ export const Header: React.FC = () => {
 
   const navItems = [
     { label: 'Dashboard', icon: Home, path: '/dashboard' },
-    { label: 'Questionnaire', icon: FileText, path: '/questionnaire' },
+    { label: 'Check-in', icon: FileText, path: '/questionnaire' },
     { label: 'Connect Partner', icon: Users, path: '/pair' },
     { label: 'Profile', icon: Settings, path: '/profile' },
   ];

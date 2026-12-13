@@ -1,5 +1,6 @@
 const app = require('./app');
 const { testConnection, pool } = require('./db');
+const { syncDatabase } = require('./questionnaire/sync');
 
 const PORT = process.env.PORT || 5000;
 const SHUTDOWN_TIMEOUT_MS = 10000;
@@ -15,6 +16,13 @@ const startServer = async () => {
   }
   if (!connected) {
     console.error('Failed to connect to database, exiting');
+    process.exit(1);
+  }
+
+  try {
+    await syncDatabase();
+  } catch (err) {
+    console.error('Database migration/sync failed, exiting:', err);
     process.exit(1);
   }
 

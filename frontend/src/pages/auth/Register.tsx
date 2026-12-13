@@ -6,6 +6,9 @@ import { useAuth } from '../../context/AuthContext';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Card } from '../../components/ui/Card';
+import { ChipGroup } from '../../components/ui/ChipGroup';
+import { GENDERS, LIVING_ARRANGEMENTS, RELATIONSHIP_LENGTHS, RELATIONSHIP_STAGES } from '../../lib/profileOptions';
+import type { User as UserType } from '../../types';
 
 export const Register: React.FC = () => {
   const [formData, setFormData] = useState({
@@ -16,7 +19,10 @@ export const Register: React.FC = () => {
     age: '',
     gender: '',
     relationshipStatus: '',
+    relationshipLength: '',
+    livingArrangement: '',
   });
+  const setField = (name: string, value: string) => setFormData((prev) => ({ ...prev, [name]: value }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { register } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
@@ -42,8 +48,8 @@ export const Register: React.FC = () => {
       newErrors.confirmPassword = 'Passwords do not match';
     }
     if (!formData.age) newErrors.age = 'Age is required';
-    if (!formData.gender) newErrors.gender = 'Gender is required';
-    if (!formData.relationshipStatus) newErrors.relationshipStatus = 'Relationship status is required';
+    if (!formData.gender) newErrors.gender = 'Please choose one ("Prefer not to say" is fine)';
+    if (!formData.relationshipStatus) newErrors.relationshipStatus = 'Pick the stage that fits best';
     
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
@@ -56,8 +62,10 @@ export const Register: React.FC = () => {
       email: formData.email,
       password: formData.password,
       age: parseInt(formData.age),
-      gender: formData.gender as 'male' | 'female' | 'other',
-      relationshipStatus: formData.relationshipStatus as 'dating' | 'married' | 'separated',
+      gender: formData.gender as UserType['gender'],
+      relationshipStatus: formData.relationshipStatus as UserType['relationshipStatus'],
+      relationshipLength: (formData.relationshipLength || null) as UserType['relationshipLength'],
+      livingArrangement: (formData.livingArrangement || null) as UserType['livingArrangement'],
     });
 
     setIsLoading(false);
@@ -127,46 +135,22 @@ export const Register: React.FC = () => {
                 error={errors.age}
               />
 
-              <div className="space-y-1">
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Gender
-                </label>
-                <select
-                  name="gender"
-                  value={formData.gender}
-                  onChange={handleChange}
-                  className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 dark:text-white hover:border-gray-300 dark:hover:border-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-                >
-                  <option value="">Select</option>
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                  <option value="other">Other</option>
-                </select>
-                {errors.gender && (
-                  <p className="text-sm text-red-600 dark:text-red-400">{errors.gender}</p>
-                )}
-              </div>
             </div>
 
-            <div className="space-y-1">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Relationship Status
-              </label>
-              <select
-                name="relationshipStatus"
-                value={formData.relationshipStatus}
-                onChange={handleChange}
-                className="w-full px-4 py-3 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 dark:text-white hover:border-gray-300 dark:hover:border-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
-              >
-                <option value="">Select</option>
-                <option value="dating">Dating</option>
-                <option value="married">Married</option>
-                <option value="separated">Separated</option>
-              </select>
-              {errors.relationshipStatus && (
-                <p className="text-sm text-red-600 dark:text-red-400">{errors.relationshipStatus}</p>
-              )}
-            </div>
+            <ChipGroup label="Gender" options={GENDERS} value={formData.gender} onChange={(v) => setField('gender', v)} error={errors.gender} />
+
+            <ChipGroup
+              label="Where are you in your relationship?"
+              options={RELATIONSHIP_STAGES}
+              value={formData.relationshipStatus}
+              onChange={(v) => setField('relationshipStatus', v)}
+              error={errors.relationshipStatus}
+              columns={2}
+            />
+
+            <ChipGroup label="How long have you been together?" options={RELATIONSHIP_LENGTHS} value={formData.relationshipLength} onChange={(v) => setField('relationshipLength', v)} optional />
+
+            <ChipGroup label="Living situation" options={LIVING_ARRANGEMENTS} value={formData.livingArrangement} onChange={(v) => setField('livingArrangement', v)} optional />
 
             <Input
               type="password"

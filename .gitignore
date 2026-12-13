@@ -24,3 +24,7 @@ postgres_data/
 
 # Coverage
 coverage/
+# Local secret notes / clippings — never commit
+*.textClipping
+*api key*
+*.key

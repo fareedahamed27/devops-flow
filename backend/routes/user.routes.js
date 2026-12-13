@@ -1,5 +1,5 @@
 const express = require('express');
-const { validateIdParam } = require('../middleware/validation.middleware');
+const { validateIdParam, validateRequest, updateProfileSchema } = require('../middleware/validation.middleware');
 const { authenticateToken } = require('../middleware/auth.middleware');
 const { 
   getMyProfile, 
@@ -24,7 +24,7 @@ router.get('/me', authenticateToken, getMyProfile);
 router.get('/:id', authenticateToken, getUserById);
 
 // PUT /users/:id
-router.put('/:id', authenticateToken, updateProfile);
+router.put('/:id', authenticateToken, validateRequest(updateProfileSchema), updateProfile);
 
 // DELETE /users/:id
 router.delete('/:id', authenticateToken, deleteAccount);

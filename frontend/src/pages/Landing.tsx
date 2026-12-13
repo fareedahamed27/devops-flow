@@ -9,52 +9,37 @@ export const Landing: React.FC = () => {
   const features = [
     {
       icon: Brain,
-      title: 'AI-Powered Insights',
-      description: 'Advanced emotional analysis helps you understand your relationship patterns',
+      title: 'An 8-minute check-in',
+      description: 'One-tap questions on what research says matters most: appreciation, responsiveness, trust, conflict and commitment.',
       gradient: 'from-purple-500 to-pink-500'
     },
     {
       icon: Users,
-      title: 'Partner Synchronization',
-      description: 'Connect with your partner for deeper mutual understanding',
+      title: 'See it side by side',
+      description: 'Pair with your partner to compare how you each see the relationship. They only see area scores, never your answers.',
       gradient: 'from-blue-500 to-cyan-500'
     },
     {
       icon: Sparkles,
-      title: 'Personalized Action Plans',
-      description: 'Get customized recommendations to strengthen your bond',
+      title: 'A coach that knows you',
+      description: 'Concrete exercises for your focus areas, plus an AI coach that remembers your results and your situation.',
       gradient: 'from-emerald-500 to-teal-500'
     },
   ];
 
   const benefits = [
-    'Express thoughts you can\'t say out loud',
-    'Understand your partner\'s hidden emotions',
-    'Get AI-guided relationship advice',
-    'Track your relationship progress',
-    'Resolve conflicts more effectively',
-    'Build deeper emotional intimacy',
+    'Made for every kind of relationship: dating, living together, long-distance, engaged, married',
+    'Find out which areas are strong and which need care',
+    'Get small, specific things to try this week',
+    'Learn how you each tend to handle closeness and conflict',
+    'Questions to ask each other that open up real conversations',
+    'Retake it every few months to see what\'s changing',
   ];
 
-  const testimonials = [
-    {
-      name: 'Priya & Arjun',
-      location: 'Mumbai',
-      text: 'RelationSync helped us navigate family pressures while strengthening our bond. The cultural insights were incredibly valuable.',
-      rating: 5
-    },
-    {
-      name: 'Sarah & Mike',
-      location: 'Delhi',
-      text: 'Finally, a platform that understands Indian relationships. The AI analysis was spot-on and helped us communicate better.',
-      rating: 5
-    },
-    {
-      name: 'Kavya & Rohit',
-      location: 'Bangalore',
-      text: 'The couple insights feature transformed how we understand each other. Highly recommend for any serious relationship.',
-      rating: 5
-    }
+  const findings = [
+    { stat: 'Commitment', text: 'Across 43 studies and 11,000+ couples, feeling sure of your partner\'s commitment was one of the strongest predictors of a happy relationship.', source: 'Joel et al., PNAS 2020' },
+    { stat: 'Appreciation', text: 'Feeling appreciated, and showing it, predicts staying together and growing closer over time.', source: 'Gordon et al., 2012' },
+    { stat: 'Repair', text: 'Every couple argues. What predicts how things go is how you argue and how quickly you repair.', source: 'Gottman & Levenson' },
   ];
 
   return (
@@ -75,19 +60,19 @@ export const Landing: React.FC = () => {
           >
             <div className="inline-flex items-center space-x-2 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm px-4 py-2 rounded-full border border-purple-200 dark:border-purple-700 mb-8">
               <Zap className="w-4 h-4 text-purple-600" />
-              <span className="text-sm font-medium text-purple-600 dark:text-purple-400">AI-Powered Relationship Analysis</span>
+              <span className="text-sm font-medium text-purple-600 dark:text-purple-400">Research-based relationship check-ins</span>
             </div>
 
             <h1 className="text-4xl sm:text-6xl lg:text-7xl font-bold text-gray-900 dark:text-white mb-6 leading-tight">
-              Strengthen Your{' '}
+              Understand your{' '}
               <span className="bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">
-                Relationship
-              </span>{' '}
-              with AI
+                relationship
+              </span>
+              , together
             </h1>
             <p className="text-xl sm:text-2xl text-gray-600 dark:text-gray-300 max-w-4xl mx-auto mb-8 leading-relaxed">
-              Express your deepest thoughts, understand your partner better, and get personalized 
-              guidance to build a stronger, more connected relationship.
+              A quick, research-based check-in for modern couples. See what's working, what needs care,
+              and get personal coaching on what to do next.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
               <Button size="lg" className="text-lg px-8 py-4 shadow-2xl" asChild>
@@ -95,8 +80,8 @@ export const Landing: React.FC = () => {
                   Start Your Journey <ArrowRight className="w-5 h-5 ml-2" />
                 </Link>
               </Button>
-              <Button variant="outline" size="lg" className="text-lg px-8 py-4 backdrop-blur-sm">
-                Learn More
+              <Button variant="outline" size="lg" className="text-lg px-8 py-4 backdrop-blur-sm" asChild>
+                <a href="#how-it-works">How it works</a>
               </Button>
             </div>
 
@@ -104,15 +89,15 @@ export const Landing: React.FC = () => {
             <div className="flex flex-wrap justify-center items-center gap-6 text-sm text-gray-600 dark:text-gray-400">
               <div className="flex items-center space-x-2">
                 <Shield className="w-4 h-4 text-green-500" />
-                <span>100% Private & Secure</span>
+                <span>Your answers stay private</span>
               </div>
               <div className="flex items-center space-x-2">
                 <Star className="w-4 h-4 text-yellow-500" />
-                <span>Trusted by 10,000+ Couples</span>
+                <span>Built on relationship research</span>
               </div>
               <div className="flex items-center space-x-2">
                 <Heart className="w-4 h-4 text-red-500" />
-                <span>Culturally Aware</span>
+                <span>For every kind of couple</span>
               </div>
             </div>
           </motion.div>
@@ -153,7 +138,7 @@ export const Landing: React.FC = () => {
       </section>
 
       {/* Features Section */}
-      <section className="py-20 px-4 sm:px-6 lg:px-8 bg-white/50 dark:bg-gray-800/50">
+      <section id="how-it-works" className="scroll-mt-16 py-20 px-4 sm:px-6 lg:px-8 bg-white/50 dark:bg-gray-800/50">
         <div className="max-w-7xl mx-auto">
           <motion.div
             initial={{ opacity: 0, y: 30 }}
@@ -162,10 +147,10 @@ export const Landing: React.FC = () => {
             className="text-center mb-16"
           >
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-gray-900 dark:text-white mb-6">
-              How RelationSync Works
+              How RelationSync works
             </h2>
             <p className="text-xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto">
-              Our AI-powered platform helps couples communicate better and build stronger relationships
+              Check in on your own, compare with your partner, then work on what matters most
             </p>
           </motion.div>
 
@@ -204,11 +189,11 @@ export const Landing: React.FC = () => {
               transition={{ duration: 0.8 }}
             >
               <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-gray-900 dark:text-white mb-6">
-                Transform Your Relationship
+                Small things, done regularly
               </h2>
               <p className="text-xl text-gray-600 dark:text-gray-300 mb-8">
-                Join thousands of couples who have deepened their connection and resolved 
-                conflicts using our AI-powered relationship platform.
+                Healthy relationships aren't about never having problems. They're built from small,
+                everyday habits. RelationSync shows you which ones to work on.
               </p>
               <div className="space-y-4">
                 {benefits.map((benefit, index) => (
@@ -233,26 +218,13 @@ export const Landing: React.FC = () => {
               className="relative"
             >
               <div className="bg-gradient-to-r from-purple-100 to-pink-100 dark:from-purple-900/20 dark:to-pink-900/20 rounded-3xl p-8">
-                <div className="space-y-6">
-                  {testimonials.map((testimonial, index) => (
-                    <div key={index} className="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-lg">
-                      <div className="flex items-center space-x-4 mb-4">
-                        <div className="w-12 h-12 bg-gradient-to-r from-purple-500 to-pink-500 rounded-full flex items-center justify-center">
-                          <Heart className="w-6 h-6 text-white" />
-                        </div>
-                        <div>
-                          <h4 className="font-semibold text-gray-900 dark:text-white">{testimonial.name}</h4>
-                          <p className="text-sm text-gray-600 dark:text-gray-400">{testimonial.location}</p>
-                        </div>
-                        <div className="flex space-x-1 ml-auto">
-                          {[...Array(testimonial.rating)].map((_, i) => (
-                            <Star key={i} className="w-4 h-4 text-yellow-400 fill-current" />
-                          ))}
-                        </div>
-                      </div>
-                      <p className="text-gray-700 dark:text-gray-300 italic">
-                        "{testimonial.text}"
-                      </p>
+                <p className="text-sm font-semibold text-purple-700 dark:text-purple-300 mb-4">What the research says</p>
+                <div className="space-y-4">
+                  {findings.map((f) => (
+                    <div key={f.stat} className="bg-white dark:bg-gray-800 rounded-2xl p-6 shadow-lg">
+                      <h4 className="font-semibold text-gray-900 dark:text-white mb-1">{f.stat}</h4>
+                      <p className="text-gray-700 dark:text-gray-300">{f.text}</p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">{f.source}</p>
                     </div>
                   ))}
                 </div>
@@ -272,10 +244,10 @@ export const Landing: React.FC = () => {
             transition={{ duration: 0.8 }}
           >
             <h2 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-white mb-6">
-              Ready to Strengthen Your Relationship?
+              How are you two, really?
             </h2>
             <p className="text-xl text-purple-100 mb-8">
-              Start your journey today and discover what your relationship could become
+              Take the 8-minute check-in and get your first report today
             </p>
             <Button 
               size="lg" 
@@ -287,7 +259,7 @@ export const Landing: React.FC = () => {
               </Link>
             </Button>
             <p className="text-purple-200 text-sm mt-4">
-              No credit card required • 100% private & secure • Start in 2 minutes
+              Free • Your answers stay private • About 8 minutes
             </p>
           </motion.div>
         </div>

@@ -174,3 +174,18 @@ Fix §2.1–2.6, rotate secrets, set `NODE_ENV=production`, add rate limits, fix
 - **Progress over time:** retake the questionnaire monthly and chart score trends.
 - **Daily or weekly check-ins** (`sync_sessions`) and assigned **repair actions** for both partners, with push/email nudges.
 - **B2B channel:** a therapist/counselor dashboard (the `counselor_notes` field is already generated).
+
+## Phase 1: research-based check-in, AI and UX (2026-12-13)
+
+| Area | What changed |
+|---|---|
+| AI | `backend/services/llm.js`: REST calls, no SDK. Gemini `gemini-3.5-flash` for reports, then `gemini-3.5-flash-lite`, then OpenRouter `openai/gpt-4o-mini` as backup. A malformed or cut-off answer counts as a failure, so the next provider is tried. Chat uses flash-lite (about 1s). |
+| Check-in v2 | `backend/questionnaire/v2.js`: 42 core questions plus 12 situation questions (living together, long-distance, kids, family expectations, intercultural, shared money). Typed answers (agree, frequency, 0–10, choice, multi). Inclusive of every relationship stage. |
+| Scoring | `services/scoring.js`: 14 weighted areas based on published research (satisfaction, perceived partner commitment, appreciation, responsiveness, conflict, trust, attachment and more). Not a clinically validated instrument, and the app says so. |
+| Insights | `services/insights.js`: what each area × band means, 2 tips and a timed exercise per area, plus safety resources (112 / 181 / Tele-MANAS 14416). Works with no AI at all; the AI personalises on top. |
+| Couple report | Area comparison, gaps, "how well you read each other" (perception gap), shared strengths, what to talk about, a date idea. Partners only ever see area scores. |
+| Coach | Remembers the conversation (`chat_messages`). Knows the user's stage, scores, focus areas and partner. Suggested prompts. Adds safety resources when a message mentions abuse or self-harm. Users can clear history. |
+| DB | `backend/migrations/002_checkin_v2.sql` runs automatically at startup (idempotent, advisory-locked). The v2 questions are upserted on every boot. Old v1 reports still render, with a "take the new check-in" prompt. |
+| UI | New check-in (one tap per question, auto-advance, section progress, resume, keyboard shortcuts, skippable sensitive items). New report, couple report and chat pages. Register and Profile have relationship stage, length and living chips. Landing no longer has fake testimonials or the "10,000+ couples" claim. |
+
+Before deploying, back up the database; 002 alters CHECK constraints on `users` and `questions`.

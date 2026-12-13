@@ -14,6 +14,12 @@ const validateRequest = (schema) => {
   };
 };
 
+// Allowed profile values (keep in sync with backend/migrations/002 and frontend/src/lib/profileOptions.ts)
+const GENDERS = ['female', 'male', 'non_binary', 'other', 'prefer_not'];
+const RELATIONSHIP_STAGES = ['talking', 'dating', 'exclusive', 'living_together', 'engaged', 'married', 'its_complicated', 'separated'];
+const RELATIONSHIP_LENGTHS = ['lt_6m', '6m_2y', '2y_5y', '5y_10y', '10y_plus'];
+const LIVING_ARRANGEMENTS = ['together', 'same_city', 'long_distance'];
+
 // Validation schemas
 const registerSchema = Joi.object({
   // Optional: generated from the email when not supplied
@@ -22,9 +28,21 @@ const registerSchema = Joi.object({
   password: Joi.string().min(6).max(128).required(),
   name: Joi.string().min(2).max(100).required(),
   age: Joi.number().integer().min(18).max(100).required(),
-  gender: Joi.string().valid('male', 'female', 'other').required(),
-  relationship_status: Joi.string().valid('dating', 'married', 'separated').required(),
-  phone: Joi.string().optional()
+  gender: Joi.string().valid(...GENDERS).required(),
+  relationship_status: Joi.string().valid(...RELATIONSHIP_STAGES).required(),
+  relationship_length: Joi.string().valid(...RELATIONSHIP_LENGTHS).allow(null).optional(),
+  living_arrangement: Joi.string().valid(...LIVING_ARRANGEMENTS).allow(null).optional(),
+  phone: Joi.string().max(20).optional()
+});
+
+const updateProfileSchema = Joi.object({
+  name: Joi.string().min(2).max(100),
+  age: Joi.number().integer().min(18).max(100),
+  gender: Joi.string().valid(...GENDERS),
+  relationship_status: Joi.string().valid(...RELATIONSHIP_STAGES),
+  relationship_length: Joi.string().valid(...RELATIONSHIP_LENGTHS).allow(null),
+  living_arrangement: Joi.string().valid(...LIVING_ARRANGEMENTS).allow(null),
+  profile_picture: Joi.string().uri().max(500).allow(null, ''),
 });
 
 const loginSchema = Joi.object({
@@ -54,6 +72,7 @@ module.exports = {
   validateRequest,
   validateIdParam,
   registerSchema,
+  updateProfileSchema,
   loginSchema,
   answerSchema,
   pairRequestSchema

@@ -1,188 +1,206 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Send, MessageSquare, ArrowLeft, Loader2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowUp, Info, Sparkles, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { Button } from '../components/ui/Button';
-import { Card } from '../components/ui/Card';
-import { api } from '../lib/api';
+import { api, getErrorMessage } from '../lib/api';
 
-interface Message {
-  id: string;
-  text: string;
-  sender: 'user' | 'bot';
-  timestamp: string;
-}
+interface Message { id: string | number; role: 'user' | 'assistant'; content: string; created_at?: string; fallback?: boolean }
+
+const MAX_LEN = 2000;
+
+// Minimal, safe formatting for coach replies: paragraphs, bullet / numbered lists and **bold**.
+const inline = (text: string) =>
+  text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g).map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) return <strong key={i}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2) return <em key={i}>{part.slice(1, -1)}</em>;
+    return <React.Fragment key={i}>{part}</React.Fragment>;
+  });
+
+const Formatted: React.FC<{ text: string }> = ({ text }) => {
+  const blocks = text.trim().split(/\n{2,}/);
+  return (
+    <>
+      {blocks.map((block, bi) => {
+        const lines = block.split('\n').filter(Boolean);
+        const bullets = lines.every((l) => /^\s*([-*•]|\d+[.)])\s+/.test(l));
+        if (bullets) {
+          const ordered = /^\s*\d/.test(lines[0]);
+          const items = lines.map((l, i) => <li key={i}>{inline(l.replace(/^\s*([-*•]|\d+[.)])\s+/, ''))}</li>);
+          return ordered
+            ? <ol key={bi} className="list-decimal pl-5 space-y-1 my-2">{items}</ol>
+            : <ul key={bi} className="list-disc pl-5 space-y-1 my-2">{items}</ul>;
+        }
+        return <p key={bi} className="my-2 first:mt-0 last:mb-0">{lines.map((l, i) => <React.Fragment key={i}>{i > 0 && <br />}{inline(l)}</React.Fragment>)}</p>;
+      })}
+    </>
+  );
+};
 
 export const Chatbot: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 'initial',
-      text: `Hello ${user?.name || 'there'}! I'm your AI relationship assistant. Ask me anything about relationships, communication, or personal growth, and I'll provide thoughtful insights!`,
-      sender: 'bot',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [personalised, setPersonalised] = useState(false);
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  };
+  const [sending, setSending] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const firstName = user?.name?.split(' ')[0] || 'there';
 
   useEffect(() => {
-    scrollToBottom();
-  }, [messages]);
+    api.get('/api/chatbot/history')
+      .then((res) => {
+        const d = res.data.data;
+        setMessages(d.messages);
+        setSuggestions(d.suggestions);
+        setPersonalised(d.personalised);
+      })
+      .catch(() => setError('Could not load your conversation.'))
+      .finally(() => setLoading(false));
+  }, []);
 
-  const handleSendMessage = async () => {
-    if (!input.trim()) return;
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [messages, sending]);
 
-    const userMessage: Message = {
-      id: crypto.randomUUID(),
-      text: input,
-      sender: 'user',
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
+  // Grow the textarea with its content
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
+  }, [input]);
 
-    setMessages((prev) => [...prev, userMessage]);
+  const send = async (text: string) => {
+    const message = text.trim();
+    if (!message || sending) return;
+    setError(null);
     setInput('');
-    setIsLoading(true);
-
+    setMessages((m) => [...m, { id: `local-${Date.now()}`, role: 'user', content: message }]);
+    setSending(true);
     try {
-      const response = await api.post(
-        '/api/chatbot/message',
-        { message: input, userId: user?.id }
-      );
-
-      const botMessage: Message = {
-        id: crypto.randomUUID(),
-        text: response.data.data.response,
-        sender: 'bot',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-
-      setMessages((prev) => [...prev, botMessage]);
-    } catch (error) {
-      console.error('Failed to get chatbot response:', error);
-      const errorMessage: Message = {
-        id: crypto.randomUUID(),
-        text: 'Sorry, something went wrong. Please try again!',
-        sender: 'bot',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setMessages((prev) => [...prev, errorMessage]);
+      const d = (await api.post('/api/chatbot/message', { message })).data.data;
+      setMessages((m) => [...m, { id: d.id ?? `bot-${Date.now()}`, role: 'assistant', content: d.response, fallback: d.fallback }]);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Message failed to send.'));
+      setInput(message);
     } finally {
-      setIsLoading(false);
+      setSending(false);
+      inputRef.current?.focus();
     }
   };
 
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSendMessage();
+  const clear = async () => {
+    if (!window.confirm('Clear this conversation? The coach will forget it.')) return;
+    try {
+      await api.delete('/api/chatbot/history');
+      setMessages([]);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not clear the conversation.'));
     }
   };
 
   return (
-    <div className="min-h-screen p-2 sm:p-4 lg:p-8 bg-gray-50 dark:bg-gray-900">
-      <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-4 sm:mb-8"
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-white mb-1 sm:mb-2">
-                AI Relationship Assistant
-              </h1>
-              <p className="text-sm sm:text-base text-gray-600 dark:text-gray-300">
-                Get personalized advice and insights for your relationship journey
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/dashboard')}
-              className="text-xs sm:text-sm"
-            >
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Dashboard
-            </Button>
+    <div className="max-w-3xl mx-auto px-4 flex flex-col h-[calc(100dvh-4rem)]">
+      {/* Header */}
+      <div className="flex items-center justify-between py-4 border-b border-gray-200 dark:border-gray-800">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-600 to-pink-500 flex items-center justify-center">
+            <Sparkles className="w-5 h-5 text-white" />
           </div>
-        </motion.div>
+          <div>
+            <h1 className="font-semibold text-gray-900 dark:text-white">Relationship coach</h1>
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              {personalised ? 'Knows your latest check-in results' : 'General advice. Take the check-in for personal coaching'}
+            </p>
+          </div>
+        </div>
+        {messages.length > 0 && (
+          <button onClick={() => void clear()} className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-red-600 px-2 py-1 rounded-lg" title="Clear conversation">
+            <Trash2 className="w-4 h-4" /><span className="hidden sm:inline">Clear</span>
+          </button>
+        )}
+      </div>
 
-        {/* Chat Window */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="mb-4 sm:mb-8"
-        >
-          <Card className="p-4 sm:p-6 bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border-blue-200 dark:border-blue-700 h-[60vh] overflow-y-auto">
-            <div className="flex flex-col space-y-4">
-              {messages.map((message) => (
-                <div
-                  key={message.id}
-                  className={`flex ${message.sender === 'user' ? 'justify-end' : 'justify-start'}`}
-                >
-                  <div
-                    className={`max-w-[70%] p-3 rounded-lg ${
-                      message.sender === 'user'
-                        ? 'bg-purple-600 text-white'
-                        : 'bg-gray-200 dark:bg-gray-700 text-gray-900 dark:text-gray-200'
-                    }`}
-                  >
-                    <p className="text-sm">{message.text}</p>
-                    <p className="text-xs text-gray-400 mt-1">{message.timestamp}</p>
-                  </div>
+      {/* Messages */}
+      <div className="flex-1 overflow-y-auto py-6 space-y-4" aria-live="polite">
+        {loading ? (
+          <div className="flex justify-center pt-10"><div className="w-8 h-8 border-4 border-purple-600 border-t-transparent rounded-full animate-spin" /></div>
+        ) : messages.length === 0 ? (
+          <div className="text-center pt-6 sm:pt-12">
+            <h2 className="text-2xl font-semibold text-gray-900 dark:text-white mb-2">Hi {firstName}, what's on your mind?</h2>
+            <p className="text-gray-600 dark:text-gray-400 max-w-md mx-auto">
+              {personalised
+                ? 'I can see your check-in results, so we can get specific. Ask about anything, big or small.'
+                : 'Ask about communication, conflict, trust, dating, living together, anything. Taking the check-in lets me tailor advice to you.'}
+            </p>
+            {!personalised && (
+              <button onClick={() => navigate('/questionnaire')} className="mt-3 text-sm font-medium text-purple-600 hover:underline">Take the 8-minute check-in →</button>
+            )}
+          </div>
+        ) : (
+          <AnimatePresence initial={false}>
+            {messages.map((m) => (
+              <motion.div key={m.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-3 text-[15px] leading-relaxed
+                  ${m.role === 'user'
+                    ? 'bg-purple-600 text-white rounded-br-md whitespace-pre-wrap'
+                    : 'bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-100 border border-gray-200 dark:border-gray-700 rounded-bl-md'}`}>
+                  {m.role === 'assistant' ? <Formatted text={m.content} /> : m.content}
+                  {m.fallback && <p className="mt-2 flex items-center gap-1 text-xs text-gray-400"><Info className="w-3 h-3" /> Offline tip: the AI coach is temporarily unavailable</p>}
                 </div>
-              ))}
-              {isLoading && (
-                <div className="flex justify-start">
-                  <div className="bg-gray-200 dark:bg-gray-700 p-3 rounded-lg">
-                    <Loader2 className="w-5 h-5 animate-spin text-blue-600 dark:text-blue-400" />
-                  </div>
-                </div>
-              )}
-              <div ref={messagesEndRef} />
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        )}
+        {sending && (
+          <div className="flex justify-start" aria-label="Coach is typing">
+            <div className="rounded-2xl rounded-bl-md bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 px-4 py-3 flex gap-1">
+              {[0, 1, 2].map((i) => <span key={i} className="w-2 h-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: `${i * 150}ms` }} />)}
             </div>
-          </Card>
-        </motion.div>
+          </div>
+        )}
+        <div ref={endRef} />
+      </div>
 
-        {/* Input Area */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
+      {/* Suggestions + input */}
+      <div className="pb-4 pt-2">
+        {!sending && suggestions.length > 0 && messages.length < 2 && (
+          <div className="flex gap-2 overflow-x-auto pb-3 -mx-1 px-1">
+            {suggestions.map((s) => (
+              <button key={s} onClick={() => void send(s)} className="flex-none rounded-full border border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-900/20 px-3.5 py-2 text-sm text-purple-800 dark:text-purple-200 hover:bg-purple-100">
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+        {error && <p className="text-sm text-red-600 dark:text-red-400 mb-2">{error}</p>}
+        <form
+          onSubmit={(e) => { e.preventDefault(); void send(input); }}
+          className="flex items-end gap-2 rounded-2xl border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-900 p-2 focus-within:ring-2 focus-within:ring-purple-500"
         >
-          <Card className="p-4 sm:p-6 bg-white dark:bg-gray-800">
-            <div className="flex items-center space-x-3">
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyPress={handleKeyPress}
-                placeholder="Ask about relationships, communication, or personal growth..."
-                className="flex-1 p-3 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-900 dark:text-gray-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
-                rows={3}
-              />
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={handleSendMessage}
-                disabled={isLoading || !input.trim()}
-                className="text-xs sm:text-sm"
-              >
-                <Send className="w-4 h-4 sm:w-5 sm:h-5" />
-              </Button>
-            </div>
-          </Card>
-        </motion.div>
+          <textarea
+            ref={inputRef}
+            value={input}
+            onChange={(e) => setInput(e.target.value.slice(0, MAX_LEN))}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
+            rows={1}
+            placeholder="Message the coach…"
+            aria-label="Message"
+            className="flex-1 resize-none bg-transparent px-2 py-2 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none"
+          />
+          <button type="submit" disabled={!input.trim() || sending} aria-label="Send" className="flex-none w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center disabled:opacity-40">
+            <ArrowUp className="w-5 h-5" />
+          </button>
+        </form>
+        <p className="text-[11px] text-gray-400 mt-2 text-center">
+          The coach can make mistakes and isn't a therapist. In an emergency call 112 (India) or your local emergency number.
+        </p>
       </div>
     </div>
   );
 };
+
+export default Chatbot;

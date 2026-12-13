@@ -1,5 +1,18 @@
 const pool = require('../db');
-const { chatJson, withRetry, LLM_MODEL } = require('../services/llm');
+const llm = require('../services/llm');
+const bank = require('../questionnaire/v2');
+const { buildIndividualReport, buildCoupleReport, orientCoupleReport } = require('../services/reports');
+
+// ─────────────────────────────────────────────
+//  LEGACY (v1 questionnaire) — kept so users who answered the old
+//  40-question version can still generate and view their reports.
+// ─────────────────────────────────────────────
+let legacyProvider = 'static-fallback';
+const legacyJson = async (prompt) => {
+  const { data, provider, model } = await llm.generateJson({ label: 'legacy report', messages: [{ role: 'user', content: prompt }] });
+  legacyProvider = `${provider}/${model}`;
+  return data;
+};
 
 //───────────────────────────
 //  RULE-BASED SCORE ENGINE  (scale questions)
@@ -203,7 +216,7 @@ Rules:
 
   // 3. Try Ollama (with 2 retries)
   try {
-    aiAnalysis = await withRetry(() => chatJson(prompt), 'individual analysis');
+    aiAnalysis = await legacyJson(prompt);
   } catch {
     aiAnalysis = null;
   }
@@ -355,7 +368,7 @@ Rules:
   let aiCoupleAnalysis = null;
 
   try {
-    aiCoupleAnalysis = await withRetry(() => chatJson(prompt), 'couple analysis');
+    aiCoupleAnalysis = await legacyJson(prompt);
   } catch {
     aiCoupleAnalysis = null;
   }
@@ -386,7 +399,7 @@ Rules:
 // ─────────────────────────────────────────────
 //  ROUTE HANDLERS  (unchanged API contract)
 // ─────────────────────────────────────────────
-const generateReport = async (req, res) => {
+const legacyGenerateReport = async (req, res) => {
   try {
     const { sessionId } = req.params;
     const userId = req.user.id;
@@ -458,7 +471,7 @@ const generateReport = async (req, res) => {
           cultural_insights:          analysis.cultural_insights,
           counselor_notes:            analysis.counselor_notes,
           analysis_version:           '6.1',
-          ai_provider:                analysis.ai_generated ? LLM_MODEL : 'static-fallback',
+          ai_provider:                analysis.ai_generated ? legacyProvider : 'static-fallback',
         }),
       ]
     );
@@ -482,7 +495,7 @@ const generateReport = async (req, res) => {
   }
 };
 
-const getReport = async (req, res) => {
+const legacyGetReport = async (req, res) => {
   try {
     const userId = req.user.id;
 
@@ -537,7 +550,7 @@ const getReport = async (req, res) => {
   }
 };
 
-const generateCoupleReport = async (req, res) => {
+const legacyGenerateCoupleReport = async (req, res) => {
   try {
     const userId = req.user.id;
 
@@ -611,7 +624,7 @@ const generateCoupleReport = async (req, res) => {
   }
 };
 
-const getCoupleReport = async (req, res) => {
+const legacyGetCoupleReport = async (req, res) => {
   try {
     const userId = req.user.id;
 
@@ -644,6 +657,208 @@ const getCoupleReport = async (req, res) => {
         coupleId,
         analysis:  report.insight_points,
         createdAt: report.created_at,
+      },
+    });
+  } catch (error) {
+    console.error('getCoupleReport error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+// ─────────────────────────────────────────────
+//  v2 CHECK-IN REPORTS
+// ─────────────────────────────────────────────
+const isV2Report = (row) => row?.report_json?.version === bank.VERSION;
+
+const loadProfile = async (userId) => (await pool.query(
+  'SELECT id, name, relationship_status, relationship_length, living_arrangement FROM users WHERE id = $1',
+  [userId]
+)).rows[0];
+
+const findCouple = async (userId) => (await pool.query(
+  'SELECT id, partner_a_id, partner_b_id FROM couples WHERE partner_a_id = $1 OR partner_b_id = $1 ORDER BY paired_at DESC LIMIT 1',
+  [userId]
+)).rows[0];
+
+const latestReport = async (userId) => (await pool.query(
+  'SELECT * FROM ai_reports WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1',
+  [userId]
+)).rows[0];
+
+// The analysis returned to the owner (private fields stay server-side)
+const publicAnalysis = (analysis) => {
+  const { private: _private, ...rest } = analysis;
+  return rest;
+};
+
+const generateReport = async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    const userId = req.user.id;
+
+    const session = (await pool.query(
+      `SELECT id, questionnaire_version FROM user_questionnaire_sessions
+       WHERE id = $1 AND user_id = $2 AND status = 'completed'`,
+      [sessionId, userId]
+    )).rows[0];
+    if (!session) {
+      return res.status(404).json({ success: false, message: 'Completed questionnaire session not found' });
+    }
+    if (session.questionnaire_version !== bank.VERSION) return legacyGenerateReport(req, res);
+
+    const existing = await pool.query('SELECT id FROM ai_reports WHERE session_id = $1', [sessionId]);
+    if (existing.rows.length > 0) {
+      return res.status(409).json({ success: false, message: 'Report already generated for this session' });
+    }
+
+    const { rows: responses } = await pool.query(
+      'SELECT question_id, answer_text FROM question_responses WHERE session_id = $1',
+      [sessionId]
+    );
+    if (responses.length === 0) {
+      return res.status(400).json({ success: false, message: 'No responses found for this session' });
+    }
+
+    const analysis = await buildIndividualReport(responses, await loadProfile(userId));
+    const comm = analysis.dimensions.find((d) => d.key === 'communication');
+
+    const inserted = await pool.query(
+      `INSERT INTO ai_reports (session_id, user_id, emotional_summary, emotional_tags,
+         communication_score, emotional_burden_score, love_language_estimate, report_json)
+       VALUES ($1, $2, $3, $4, $5, NULL, $6, $7)
+       RETURNING id, created_at`,
+      [
+        sessionId, userId, analysis.narrative.summary,
+        analysis.attachment ? [analysis.attachment.style] : [],
+        comm ? comm.score : null,
+        (analysis.carePreferences[0] || '').slice(0, 30) || null,
+        JSON.stringify(analysis),
+      ]
+    );
+
+    res.status(201).json({
+      success: true,
+      message: 'Report generated',
+      data: { reportId: inserted.rows[0].id, sessionId: Number(sessionId), analysis: publicAnalysis(analysis), createdAt: inserted.rows[0].created_at },
+    });
+  } catch (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ success: false, message: 'Report already generated for this session' });
+    }
+    console.error('generateReport error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+const getReport = async (req, res) => {
+  try {
+    const report = await latestReport(req.user.id);
+    if (!report) return res.status(404).json({ success: false, message: 'No report found for this user' });
+    if (!isV2Report(report)) return legacyGetReport(req, res);
+
+    res.json({
+      success: true,
+      data: { reportId: report.id, sessionId: report.session_id, analysis: publicAnalysis(report.report_json), createdAt: report.created_at },
+    });
+  } catch (error) {
+    console.error('getReport error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  }
+};
+
+const firstName = (name, fallback) => (name || '').trim().split(/\s+/)[0] || fallback;
+
+// Creates the couple report, or refreshes it when either partner has a newer individual report.
+const generateCoupleReport = async (req, res) => {
+  const client = await pool.pool.connect();
+  try {
+    const userId = req.user.id;
+    const couple = await findCouple(userId);
+    if (!couple) {
+      return res.status(400).json({ success: false, message: 'You need to be paired with a partner to generate a couple report' });
+    }
+    const partnerId = couple.partner_a_id === userId ? couple.partner_b_id : couple.partner_a_id;
+    const [mine, theirs] = await Promise.all([latestReport(userId), latestReport(partnerId)]);
+    if (!mine || !theirs) {
+      return res.status(400).json({ success: false, message: 'Both partners need to finish the check-in and see their own report first' });
+    }
+    if (!isV2Report(mine) && !isV2Report(theirs)) {
+      return legacyGenerateCoupleReport(req, res);
+    }
+    if (!isV2Report(mine) || !isV2Report(theirs)) {
+      return res.status(400).json({
+        success: false,
+        message: `${isV2Report(mine) ? 'Your partner needs' : 'You need'} to take the new relationship check-in before we can compare your results.`,
+      });
+    }
+
+    const existing = (await pool.query(
+      'SELECT id, created_at FROM relationsync_reflections WHERE couple_id = $1 ORDER BY created_at DESC LIMIT 1',
+      [couple.id]
+    )).rows[0];
+    if (existing && existing.created_at >= mine.created_at && existing.created_at >= theirs.created_at) {
+      return res.status(409).json({ success: false, message: 'Your couple report is already up to date' });
+    }
+
+    const names = (await pool.query('SELECT id, name FROM users WHERE id = ANY($1::int[])', [[userId, partnerId]])).rows;
+    const nameOf = (id, fb) => firstName(names.find((n) => n.id === id)?.name, fb);
+
+    // Always stored from partner A's perspective; flipped for B when read.
+    const aIsMe = couple.partner_a_id === userId;
+    const analysis = await buildCoupleReport(
+      aIsMe ? mine.report_json : theirs.report_json,
+      aIsMe ? theirs.report_json : mine.report_json,
+      { you: nameOf(couple.partner_a_id, 'Partner A'), partner: nameOf(couple.partner_b_id, 'Partner B') }
+    );
+
+    await client.query('BEGIN');
+    await client.query('DELETE FROM relationsync_reflections WHERE couple_id = $1', [couple.id]);
+    const inserted = await client.query(
+      `INSERT INTO relationsync_reflections (couple_id, report_summary, direct_messages, insight_points, compatibility_level)
+       VALUES ($1, $2, $3, $4, $5) RETURNING id, created_at`,
+      [couple.id, analysis.couple_summary, JSON.stringify([]), JSON.stringify(analysis), analysis.compatibility_level]
+    );
+    await client.query('COMMIT');
+
+    res.status(201).json({
+      success: true,
+      message: 'Couple report generated',
+      data: { reportId: inserted.rows[0].id, coupleId: couple.id, analysis: orientCoupleReport(analysis, aIsMe), createdAt: inserted.rows[0].created_at },
+    });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('generateCoupleReport error:', error);
+    res.status(500).json({ success: false, message: 'Internal server error' });
+  } finally {
+    client.release();
+  }
+};
+
+const getCoupleReport = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const couple = await findCouple(userId);
+    if (!couple) return res.status(404).json({ success: false, message: 'No couple connection found' });
+
+    const report = (await pool.query(
+      'SELECT * FROM relationsync_reflections WHERE couple_id = $1 ORDER BY created_at DESC LIMIT 1',
+      [couple.id]
+    )).rows[0];
+    if (!report) return res.status(404).json({ success: false, message: 'No couple report found' });
+    if (report.insight_points?.version !== bank.VERSION) return legacyGetCoupleReport(req, res);
+
+    const partnerId = couple.partner_a_id === userId ? couple.partner_b_id : couple.partner_a_id;
+    const [mine, theirs] = await Promise.all([latestReport(userId), latestReport(partnerId)]);
+    const stale = [mine, theirs].some((r) => r && r.created_at > report.created_at);
+
+    res.json({
+      success: true,
+      data: {
+        reportId: report.id,
+        coupleId: couple.id,
+        analysis: orientCoupleReport(report.insight_points, couple.partner_a_id === userId),
+        createdAt: report.created_at,
+        canRefresh: stale,
       },
     });
   } catch (error) {

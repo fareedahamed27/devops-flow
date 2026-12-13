@@ -85,6 +85,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         age: userData.age,
         gender: userData.gender,
         relationship_status: userData.relationshipStatus,
+        relationship_length: userData.relationshipLength || undefined,
+        living_arrangement: userData.livingArrangement || undefined,
       });
       const { user: newUser, token } = response.data.data;
       localStorage.setItem(TOKEN_KEY, token);

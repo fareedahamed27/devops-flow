@@ -74,6 +74,7 @@ const updateProfile = async (req, res) => {
     }
 
     const { name, age, gender, relationship_status, profile_picture } = req.body;
+    const has = (k) => Object.prototype.hasOwnProperty.call(req.body, k);
 
     const result = await pool.query(
       `UPDATE users 
@@ -82,11 +83,22 @@ const updateProfile = async (req, res) => {
            gender = COALESCE($3, gender),
            relationship_status = COALESCE($4, relationship_status),
            profile_picture = COALESCE($5, profile_picture),
+           relationship_length = CASE WHEN $7 THEN $8 ELSE relationship_length END,
+           living_arrangement = CASE WHEN $9 THEN $10 ELSE living_arrangement END,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $6
-       RETURNING id, username, email, name, age, gender, relationship_status, profile_picture, updated_at`,
-      [name, age, gender, relationship_status, profile_picture, id]
+       RETURNING id, username, email, name, age, gender, relationship_status,
+                 relationship_length, living_arrangement, profile_picture, updated_at`,
+      [name, age, gender, relationship_status, profile_picture, id,
+       has('relationship_length'), req.body.relationship_length ?? null,
+       has('living_arrangement'), req.body.living_arrangement ?? null]
     );
+    const row = result.rows[0];
+    if (row) {
+      row.relationshipStatus = row.relationship_status;
+      row.relationshipLength = row.relationship_length;
+      row.livingArrangement = row.living_arrangement;
+    }
 
     res.json({
       success: true,
