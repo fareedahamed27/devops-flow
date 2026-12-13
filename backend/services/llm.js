@@ -14,7 +14,8 @@ const MODELS = {
     openrouter: process.env.OPENROUTER_CHAT_MODEL || process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini',
   },
 };
-const LLM_TIMEOUT_MS = parseInt(process.env.LLM_TIMEOUT_MS, 10) || 45000;
+const LLM_TIMEOUT_MS = parseInt(process.env.LLM_TIMEOUT_MS, 10) || 20000; // per provider attempt
+const LLM_BUDGET_MS = parseInt(process.env.LLM_BUDGET_MS, 10) || 35000;   // across all providers
 
 // Quality calls also try the fast Gemini model (which is rarely overloaded) before leaving Google.
 const providers = (tier = 'quality') => {
@@ -112,6 +113,8 @@ async function callOpenRouter({ model, system, messages, json, temperature, maxT
  * @param {boolean} [opts.json]    ask for a JSON object
  * @param {object} [opts.schema]   Gemini responseSchema (OpenAPI subset)
  * @param {'quality'|'fast'} [opts.tier]
+ * @param {number} [opts.timeoutMs] max time for one provider attempt
+ * @param {number} [opts.budgetMs]  max time for the whole call, so a user never waits on every provider timing out
  */
 const generate = async ({
   system,
@@ -121,6 +124,7 @@ const generate = async ({
   temperature = 0.7,
   maxTokens = 2048,
   timeoutMs = LLM_TIMEOUT_MS,
+  budgetMs = LLM_BUDGET_MS,
   label = 'llm',
   tier = 'quality',
   parse,
@@ -129,10 +133,19 @@ const generate = async ({
   if (list.length === 0) throw new Error('No LLM provider configured (set GEMINI_API_KEY and/or OPENROUTER_API_KEY)');
 
   let lastErr;
-  for (const p of list) {
+  const deadline = Date.now() + budgetMs;
+  for (const [i, p] of list.entries()) {
+    const remaining = deadline - Date.now();
+    // Split what's left fairly so a slow primary can't starve the backup
+    const share = Math.floor(remaining / (list.length - i));
+    if (remaining < 3000) {
+      lastErr = lastErr || new Error('LLM time budget exhausted');
+      console.error(`[llm] ${label} skipped ${p.name}/${p.model}: time budget exhausted`);
+      continue;
+    }
     const started = Date.now();
     try {
-      const text = await p.call({ model: p.model, system, messages, json, schema, temperature, maxTokens, timeoutMs });
+      const text = await p.call({ model: p.model, system, messages, json, schema, temperature, maxTokens, timeoutMs: Math.min(timeoutMs, share) });
       const data = parse ? parse(text) : undefined; // a malformed answer counts as a failure
       console.log(`[llm] ${label} ok via ${p.name}/${p.model} in ${Date.now() - started}ms`);
       return { text, data, provider: p.name, model: p.model };

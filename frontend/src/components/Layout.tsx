@@ -1,5 +1,5 @@
-import React, { Suspense } from 'react';
-import { Outlet } from 'react-router-dom';
+import React, { Suspense, useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import { Header } from './Header';
 
 const PageSpinner = () => (
@@ -9,6 +9,10 @@ const PageSpinner = () => (
 );
 
 export const Layout: React.FC = () => {
+  const { pathname } = useLocation();
+  // A new page starts at the top (the browser otherwise keeps the previous page's scroll position)
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50 via-pink-50 to-teal-50 dark:from-gray-900 dark:via-purple-900 dark:to-gray-800 transition-colors duration-300">
       <Header />

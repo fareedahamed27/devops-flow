@@ -23,6 +23,13 @@ const Formatted: React.FC<{ text: string }> = ({ text }) => {
     <>
       {blocks.map((block, bi) => {
         const lines = block.split('\n').filter(Boolean);
+        if (lines.every((l) => /^\s*>/.test(l))) {
+          return (
+            <blockquote key={bi} className="my-2 border-l-4 border-purple-300 dark:border-purple-600 pl-3 text-gray-700 dark:text-gray-200">
+              {lines.map((l, i) => <React.Fragment key={i}>{i > 0 && <br />}{inline(l.replace(/^\s*>\s?/, ''))}</React.Fragment>)}
+            </blockquote>
+          );
+        }
         const bullets = lines.every((l) => /^\s*([-*•]|\d+[.)])\s+/.test(l));
         if (bullets) {
           const ordered = /^\s*\d/.test(lines[0]);
@@ -31,7 +38,21 @@ const Formatted: React.FC<{ text: string }> = ({ text }) => {
             ? <ol key={bi} className="list-decimal pl-5 space-y-1 my-2">{items}</ol>
             : <ul key={bi} className="list-disc pl-5 space-y-1 my-2">{items}</ul>;
         }
-        return <p key={bi} className="my-2 first:mt-0 last:mb-0">{lines.map((l, i) => <React.Fragment key={i}>{i > 0 && <br />}{inline(l)}</React.Fragment>)}</p>;
+        return (
+          <p key={bi} className="my-2 first:mt-0 last:mb-0">
+            {lines.map((l, i) => {
+              // A quote line inside a paragraph (e.g. "Try saying:\n> ...")
+              const quote = /^\s*>/.test(l);
+              const content = inline(l.replace(/^\s*>\s?/, ''));
+              return (
+                <React.Fragment key={i}>
+                  {i > 0 && <br />}
+                  {quote ? <span className="block border-l-4 border-purple-300 dark:border-purple-600 pl-3 my-1">{content}</span> : content}
+                </React.Fragment>
+              );
+            })}
+          </p>
+        );
       })}
     </>
   );

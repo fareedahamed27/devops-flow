@@ -97,10 +97,21 @@ const buildIndividualReport = async (responses, profile) => {
       system: SYSTEM_PROMPT,
       schema: INDIVIDUAL_SCHEMA,
       maxTokens: 1500,
+      timeoutMs: 15000,
+      budgetMs: 36000,
       messages: [{
         role: 'user',
-        content: `Write this person's relationship check-in report as JSON.
-Fields: summary, strengths_note, focus (one item per focus area, "dimension" must be the area key), conversation_starters (exactly 3 questions they could ask their partner), encouragement.
+        content: `Write this person's relationship check-in report as a JSON object with exactly this shape:
+{
+  "summary": "90-130 words",
+  "strengths_note": "1-2 sentences",
+  "focus": [
+${fallback.focus.map((f) => `    { "dimension": "${f.dimension}", "personal_note": "2 sentences personalised to them", "this_week": "one concrete action for this week" }`).join(',\n')}
+  ],
+  "conversation_starters": ["question 1", "question 2", "question 3"],
+  "encouragement": "one short sentence"
+}
+Keep the "dimension" values exactly as shown. Every focus item needs both personal_note and this_week.
 
 DATA:
 ${JSON.stringify(input, null, 2)}`,
@@ -115,7 +126,8 @@ ${JSON.stringify(input, null, 2)}`,
     }
     if (Array.isArray(data.focus)) {
       for (const f of narrative.focus) {
-        const match = data.focus.find((x) => x && x.dimension === f.dimension);
+        const want = [f.dimension, bank.DIMENSIONS[f.dimension].label].map((v) => v.toLowerCase());
+        const match = data.focus.find((x) => x && want.includes(String(x.dimension || '').toLowerCase().trim()));
         if (match) {
           f.personal_note = String(match.personal_note || '').trim() || undefined;
           f.this_week = String(match.this_week || '').trim() || undefined;
@@ -233,9 +245,19 @@ const buildCoupleReport = async (mine, partner, names) => {
       system: SYSTEM_PROMPT,
       schema: COUPLE_SCHEMA,
       maxTokens: 1200,
+      timeoutMs: 15000,
+      budgetMs: 36000,
       messages: [{
         role: 'user',
-        content: `Write a couple report as JSON with couple_summary, talk_about (one item per area listed in talk_about_areas, "dimension" = area key), date_idea.
+        content: `Write a couple report as a JSON object with exactly this shape:
+{
+  "couple_summary": "90-130 words",
+  "talk_about": [
+${talkAbout.map((t) => `    { "dimension": "${t.dimension}", "why": "1-2 sentences", "try_this": "one concrete suggestion" }`).join(',\n') || '    '}
+  ],
+  "date_idea": "one specific, low-cost idea that fits their situation"
+}
+Keep the "dimension" values exactly as shown.
 Address both partners by first name. Be balanced: never take sides, never imply one partner is the problem or must change, and frame gaps as something to understand together. Don't quote numbers in the text (the app shows the scores); describe them in words.
 
 DATA:

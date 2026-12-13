@@ -6,7 +6,8 @@ const { describeProfile } = require('../services/reports');
 
 const MAX_MESSAGE_LENGTH = 2000;
 const HISTORY_TURNS = 20; // messages of memory sent to the model
-const CHAT_TIMEOUT_MS = parseInt(process.env.CHAT_TIMEOUT_MS, 10) || 25000;
+const CHAT_TIMEOUT_MS = parseInt(process.env.CHAT_TIMEOUT_MS, 10) || 12000; // per provider
+const CHAT_BUDGET_MS = 20000; // whole reply
 
 // Very conservative: if any of these appear we always surface safety resources.
 const SAFETY_PATTERN = /\b(kill myself|suicid\w*|end my life|self[- ]?harm|hurt myself|want to die|hits? me|hitting me|beat(s|ing)? me|abus\w*|threaten\w* (me|to)|scared of (him|her|them|my partner)|afraid of (him|her|them|my partner)|forced me|rape\w*)\b/i;
@@ -173,6 +174,7 @@ const chatbotController = {
           temperature: 0.8,
           maxTokens: 700,
           timeoutMs: CHAT_TIMEOUT_MS,
+          budgetMs: CHAT_BUDGET_MS,
         });
         reply = result.text;
       } catch {
