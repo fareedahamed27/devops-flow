@@ -28,3 +28,4 @@ coverage/
 *.textClipping
 *api key*
 *.key
+!.env.example
