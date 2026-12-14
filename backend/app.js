@@ -13,6 +13,8 @@ const questionnaireRoutes = require('./routes/questionnaire.routes');
 const pairRoutes = require('./routes/pair.routes');
 const aiRoutes = require('./routes/ai.routes');
 const chatbotRoutes = require('./routes/chatbot.routes');
+const paymentRoutes = require('./routes/payments.routes');
+const { razorpayWebhook } = require('./controllers/payments.controller');
 
 const app = express();
 const isDev = process.env.NODE_ENV === 'development';
@@ -54,6 +56,9 @@ app.use(morgan(isDev ? 'dev' : 'combined', {
   skip: (req) => req.path === '/health',
 }));
 
+// Razorpay webhook: signature is computed over the raw body, so it must skip the JSON parser
+app.post('/api/payments/webhook', express.raw({ type: 'application/json', limit: '100kb' }), razorpayWebhook);
+
 // Body parsing middleware
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ extended: true, limit: '100kb' }));
@@ -80,6 +85,7 @@ const registerLimiter = limiter(60, 10, 'Too many accounts created from this net
 const pairConnectLimiter = limiter(60, 10, 'Too many pairing attempts. Please try again in an hour.');
 // LLM calls cost money
 const aiLimiter = limiter(60, 20, 'Too many report requests. Please try again later.');
+const paymentLimiter = limiter(15, 20, 'Too many payment attempts. Please try again later.');
 const chatLimiter = limiter(1, 15, 'You are sending messages too quickly. Please slow down.');
 const apiLimiter = limiter(1, 300, 'Too many requests. Please slow down.');
 
@@ -98,6 +104,7 @@ app.use('/api/auth/register', registerLimiter);
 app.use('/api/pair/connect', pairConnectLimiter);
 app.use(['/api/ai/generate-report', '/api/ai/generate-couple-report'], aiLimiter);
 app.use('/api/chatbot/message', chatLimiter);
+app.use('/api/payments/couple-report/order', paymentLimiter);
 
 // API routes
 app.use('/api/auth', authRoutes);
@@ -107,6 +114,7 @@ app.use('/api/questionnaire', questionnaireRoutes);
 app.use('/api', pairRoutes); // pair-request and pair-approve routes
 app.use('/api/ai', aiRoutes);
 app.use('/api/chatbot', chatbotRoutes);
+app.use('/api/payments', paymentRoutes);
 
 // 404 handler
 app.use('*', (req, res) => {

@@ -2,6 +2,7 @@ const pool = require('../db');
 const llm = require('../services/llm');
 const bank = require('../questionnaire/v2');
 const { buildIndividualReport, buildCoupleReport, orientCoupleReport } = require('../services/reports');
+const { isCoupleUnlocked } = require('./payments.controller');
 
 // ─────────────────────────────────────────────
 //  LEGACY (v1 questionnaire) — kept so users who answered the old
@@ -776,6 +777,9 @@ const generateCoupleReport = async (req, res) => {
     const couple = await findCouple(userId);
     if (!couple) {
       return res.status(400).json({ success: false, message: 'You need to be paired with a partner to generate a couple report' });
+    }
+    if (!(await isCoupleUnlocked(couple))) {
+      return res.status(402).json({ success: false, code: 'PAYMENT_REQUIRED', message: 'Unlock your couple report to create it' });
     }
     const partnerId = couple.partner_a_id === userId ? couple.partner_b_id : couple.partner_a_id;
     const [mine, theirs] = await Promise.all([latestReport(userId), latestReport(partnerId)]);

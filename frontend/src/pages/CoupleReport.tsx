@@ -1,16 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CalendarHeart, Eye, HeartHandshake, MessagesSquare, RefreshCw, Sparkles, Users } from 'lucide-react';
+import { CalendarHeart, Eye, HeartHandshake, Lock, MessagesSquare, RefreshCw, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { api, getErrorMessage } from '../lib/api';
+import { formatInr, openCheckout, type CheckoutOrder } from '../lib/razorpay';
 import { useAuth } from '../context/AuthContext';
 import type { CoupleCheckinReport } from '../types';
 import { LegacyCoupleReport } from './LegacyCoupleReport';
 import { BAND_STYLES, Disclaimer, ExerciseCard, ScoreRing } from '../components/report/ReportParts';
 
 interface PairStatus { isConnected: boolean; partnerName: string | null; partnerReportGenerated: boolean }
+interface Access { required: boolean; unlocked: boolean; amountPaise: number; currency: string; testMode: boolean }
 
 const PERCEPTION_TEXT = {
   you_about_partner: {
@@ -162,6 +164,8 @@ export const CoupleReport: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [access, setAccess] = useState<Access | null>(null);
+  const [paying, setPaying] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -169,6 +173,7 @@ export const CoupleReport: React.FC = () => {
       const s = (await api.get('/api/pair/status')).data.data as PairStatus;
       setStatus(s);
       if (s.isConnected) {
+        try { setAccess((await api.get('/api/payments/couple-report')).data.data as Access); } catch { setAccess(null); }
         try {
           const r = (await api.get('/api/ai/couple-report')).data.data;
           if (r.analysis?.version === 'v2') { setReport(r.analysis); setCanRefresh(!!r.canRefresh); } else setLegacy(true);
@@ -190,6 +195,9 @@ export const CoupleReport: React.FC = () => {
       const r = (await api.post('/api/ai/generate-couple-report', {})).data.data;
       if (r.analysis?.version === 'v2') { setReport(r.analysis); setCanRefresh(false); } else { setLegacy(true); }
     } catch (err) {
+      if ((err as { response?: { status?: number } }).response?.status === 402) {
+        setAccess((a) => (a ? { ...a, required: true, unlocked: false } : a));
+      }
       setError(getErrorMessage(err, 'Could not create the couple report'));
     } finally {
       setBusy(false);
@@ -197,6 +205,28 @@ export const CoupleReport: React.FC = () => {
   };
 
   const partner = (status?.partnerName || 'your partner').split(' ')[0];
+
+  const unlock = async () => {
+    setPaying(true);
+    setError(null);
+    try {
+      const order = (await api.post('/api/payments/couple-report/order', {})).data.data as CheckoutOrder;
+      const result = await openCheckout(order, `Couple report with ${partner}`);
+      if (!result) return; // closed the payment window
+      await api.post('/api/payments/couple-report/verify', result);
+      setAccess((a) => (a ? { ...a, unlocked: true } : a));
+      await generate();
+    } catch (err) {
+      if ((err as { response?: { status?: number } }).response?.status === 409) {
+        setAccess((a) => (a ? { ...a, unlocked: true } : a)); // partner already paid
+      } else {
+        setError(err instanceof Error && !(err as { response?: unknown }).response ? err.message : getErrorMessage(err, 'Payment did not go through'));
+      }
+    } finally {
+      setPaying(false);
+    }
+  };
+  const locked = !!access?.required && !access.unlocked;
 
   if (loading) return <div className="min-h-[60vh] flex items-center justify-center"><div className="w-12 h-12 border-4 border-purple-600 border-t-transparent rounded-full animate-spin" /></div>;
   if (legacy) return <LegacyCoupleReport />;
@@ -224,7 +254,24 @@ export const CoupleReport: React.FC = () => {
                 <li className={partnerReady ? 'text-emerald-600' : 'text-gray-500'}>{partnerReady ? '✓' : '○'} {partner}'s check-in report</li>
               </ul>
               {error && <p className="text-sm text-red-600 dark:text-red-400 mb-4">{error}</p>}
-              {youReady && partnerReady
+              {youReady && partnerReady && locked ? (
+                <div className="space-y-3">
+                  <p className="text-gray-600 dark:text-gray-300 text-sm">
+                    See where you agree, where you see things differently, what to talk about and a date idea, written for the two of you.
+                    One payment unlocks it for both of you, including updates when you retake the check-in.
+                  </p>
+                  <Button icon={Lock} loading={paying || busy} onClick={() => void unlock()}>
+                    Unlock for {formatInr(access!.amountPaise)}
+                  </Button>
+                  <p className="flex items-center justify-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+                    <ShieldCheck className="w-3.5 h-3.5" /> Secure payment by Razorpay · UPI, cards, netbanking
+                  </p>
+                  {access!.testMode && <p className="text-xs text-amber-600">Test mode: no real money is charged.</p>}
+                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                    <Link to="/refunds" className="underline">Refund policy</Link> · <Link to="/terms" className="underline">Terms</Link>
+                  </p>
+                </div>
+              ) : youReady && partnerReady
                 ? <Button icon={Sparkles} loading={busy} onClick={() => void generate()}>Create our couple report</Button>
                 : !youReady
                   ? <Button onClick={() => navigate('/questionnaire')}>Do my check-in</Button>

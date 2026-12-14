@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { Header } from './Header';
 
 const PageSpinner = () => (
@@ -22,6 +22,17 @@ export const Layout: React.FC = () => {
           <Outlet />
         </Suspense>
       </main>
+      {pathname !== '/chatbot' && (
+        <footer className="border-t border-gray-200/70 dark:border-gray-700/70 py-6 px-4 text-sm text-gray-500 dark:text-gray-400">
+          <nav className="max-w-5xl mx-auto flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <span>© {new Date().getFullYear()} RelationSync</span>
+            <Link to="/terms" className="hover:text-purple-600">Terms</Link>
+            <Link to="/privacy" className="hover:text-purple-600">Privacy</Link>
+            <Link to="/refunds" className="hover:text-purple-600">Refunds</Link>
+            <Link to="/contact" className="hover:text-purple-600">Contact</Link>
+          </nav>
+        </footer>
+      )}
     </div>
   );
 };

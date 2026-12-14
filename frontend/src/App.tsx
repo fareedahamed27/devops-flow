@@ -14,6 +14,10 @@ const Report = lazy(() => import('./pages/Report').then((m) => ({ default: m.Rep
 const CoupleReport = lazy(() => import('./pages/CoupleReport').then((m) => ({ default: m.CoupleReport })));
 const Pair = lazy(() => import('./pages/Pair').then((m) => ({ default: m.Pair })));
 const Profile = lazy(() => import('./pages/Profile').then((m) => ({ default: m.Profile })));
+const Terms = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Terms })));
+const Privacy = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Privacy })));
+const Refunds = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Refunds })));
+const Contact = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Contact })));
 const Chatbot = lazy(() => import('./pages/chatbot').then((m) => ({ default: m.Chatbot })));
 
 
@@ -125,6 +129,10 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="terms" element={<Terms />} />
+              <Route path="privacy" element={<Privacy />} />
+              <Route path="refunds" element={<Refunds />} />
+              <Route path="contact" element={<Contact />} />
             </Route>
           </Routes>
         </Router>
